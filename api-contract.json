@@ -1,0 +1,23 @@
+{
+  "baseUrl": "http://localhost:8000/api",
+  "auth": {
+    "register": "POST /auth/register -> { full_name, email, password, kvkk_accepted }",
+    "login": "POST /auth/login -> { email, password } => { access_token, role, user }"
+  },
+  "events": {
+    "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_name }]",
+    "detail": "GET /events/{event_id}",
+    "create": "POST /events (Organizer JWT) -> { title, description, category, date, start_time, end_time, location, capacity }",
+    "edit": "PUT /events/{event_id} (Organizer JWT)",
+    "delete": "DELETE /events/{event_id} (Organizer JWT)",
+    "attend": "POST /events/{event_id}/attend (Student JWT) -> { registration_id, participant_count }",
+    "myEvents": "GET /students/me/events (Student JWT) -> { upcoming: [], past: [] }"
+  },
+  "calendar": {
+    "add": "POST /events/{event_id}/calendar (Student JWT) -> { entry_id, google_event_id }"
+  },
+  "wordle": {
+    "guess": "POST /wordle/guess (JWT) -> { guess } => { result, status, attempts }",
+    "stats": "GET /wordle/stats (JWT) -> { played, win_rate, streak, top3: [] }"
+  }
+}
