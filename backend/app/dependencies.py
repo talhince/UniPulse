@@ -1,0 +1,36 @@
+"""Shared FastAPI dependencies: current user and role guard."""
+
+from typing import Annotated
+
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.errors import api_error
+from app.models import ClubOrganizer, User
+from app.services.auth_service import AuthService
+
+DbSession = Annotated[Session, Depends(get_db)]
+
+_bearer = HTTPBearer(auto_error=False, description="POST /api/auth/login ile alınan access_token")
+
+
+def get_current_user(
+    db: DbSession,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> User:
+    if credentials is None:
+        raise api_error(
+            401, "NOT_AUTHENTICATED", "Bearer token gerekli.", headers={"WWW-Authenticate": "Bearer"}
+        )
+    return AuthService(db).get_user_from_token(credentials.credentials)
+
+
+def get_current_organizer(user: Annotated[User, Depends(get_current_user)]) -> ClubOrganizer:
+    if not isinstance(user, ClubOrganizer):
+        raise api_error(403, "ORGANIZER_ONLY", "Bu işlem yalnızca kulüp organizatörlerine açıktır.")
+    return user
+
+
+CurrentOrganizer = Annotated[ClubOrganizer, Depends(get_current_organizer)]
