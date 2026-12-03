@@ -7,7 +7,13 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.controllers import auth_controller, event_controller
+from app.controllers import (
+    auth_controller,
+    club_controller,
+    event_controller,
+    game_controller,
+    registration_controller,
+)
 from app.database import init_db
 
 logger = logging.getLogger("uvicorn.error")
@@ -33,4 +39,7 @@ app.add_middleware(
 api = APIRouter(prefix="/api")  # matches baseUrl in /api-contract.json
 api.include_router(auth_controller.router)
 api.include_router(event_controller.router)
+api.include_router(registration_controller.router)
+api.include_router(club_controller.router)
+api.include_router(game_controller.router)
 app.include_router(api)

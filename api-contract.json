@@ -4,20 +4,47 @@
     "register": "POST /auth/register -> { full_name, email, password, kvkk_accepted }",
     "login": "POST /auth/login -> { email, password } => { access_token, role, user }"
   },
+  "clubs": {
+    "list": "GET /clubs -> [{ club_id, name }]"
+  },
   "events": {
-    "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_name }]",
-    "detail": "GET /events/{event_id}",
+    "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_id, club_name }]",
+    "detail": "GET /events/{event_id} -> same object as a list item",
     "create": "POST /events (Organizer JWT) -> { title, description, category, date, start_time, end_time, location, capacity }",
     "edit": "PUT /events/{event_id} (Organizer JWT)",
     "delete": "DELETE /events/{event_id} (Organizer JWT)",
-    "attend": "POST /events/{event_id}/attend (Student JWT) -> { registration_id, participant_count }",
-    "myEvents": "GET /students/me/events (Student JWT) -> { upcoming: [], past: [] }"
+    "attend": "POST /events/{event_id}/attend (Student JWT) => 201 { registration_id, participant_count } | 400 EVENT_FULL, EVENT_ENDED | 409 ALREADY_REGISTERED",
+    "myEvents": "GET /students/me/events (Student JWT) -> { upcoming: [event], past: [event] } (upcoming: soonest first, past: most recent first)"
   },
   "calendar": {
-    "add": "POST /events/{event_id}/calendar (Student JWT) -> { entry_id, google_event_id }"
+    "add": "POST /events/{event_id}/calendar (Student JWT) => 201 { entry_id, google_event_id } | 200 same body if already added"
   },
   "wordle": {
-    "guess": "POST /wordle/guess (JWT) -> { guess } => { result, status, attempts }",
-    "stats": "GET /wordle/stats (JWT) -> { played, win_rate, streak, top3: [] }"
+    "guess": "POST /wordle/guess (JWT) -> { guess } => { result, status, attempts } | 400 INVALID_GUESS, GAME_OVER",
+    "stats": "GET /wordle/stats (JWT) -> { played, win_rate, streak, top3 }",
+    "rules": "Turkish alphabet, 5 letters, 6 attempts per day",
+    "fields": {
+      "result": "array of 5, one per letter: CORRECT | PRESENT | ABSENT",
+      "status": "IN_PROGRESS | WON | LOST",
+      "attempts": "number of guesses used today",
+      "played": "number of finished games",
+      "win_rate": "percentage, 0-100",
+      "streak": "consecutive days won",
+      "top3": "[{ rank, user_id, full_name, wins, avg_attempts }]"
+    }
+  },
+  "errors": {
+    "body": "{ detail: { code, message } }",
+    "codes": {
+      "EVENT_FULL": "400 - event capacity is reached",
+      "EVENT_ENDED": "400 - event is already over",
+      "ALREADY_REGISTERED": "409 - student is already registered for the event",
+      "INVALID_GUESS": "400 - guess is not 5 letters; no attempt is used",
+      "GAME_OVER": "400 - today's game is already finished",
+      "STUDENT_ONLY": "403 - endpoint requires a STUDENT token",
+      "EVENT_NOT_FOUND": "404 - no such event",
+      "NOT_AUTHENTICATED": "401 - Bearer token is missing",
+      "INVALID_TOKEN": "401 - token is invalid or expired"
+    }
   }
 }
