@@ -1,0 +1,235 @@
+"""SQLAlchemy models (D3 SDD).
+
+User is the polymorphic base (joined-table inheritance): common auth fields live in
+`users`, role-specific fields in `students` / `club_organizers`. A single `users`
+table keeps e-mail unique across roles and lets login query one table.
+"""
+
+import enum
+from datetime import date, datetime, time
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    Time,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.database import Base
+
+
+class UserRole(str, enum.Enum):
+    STUDENT = "STUDENT"
+    ORGANIZER = "ORGANIZER"
+
+
+class EventCategory(str, enum.Enum):
+    TECHNOLOGY = "TECHNOLOGY"
+    MUSIC = "MUSIC"
+    SPORTS = "SPORTS"
+    CAREER = "CAREER"
+    ARTS = "ARTS"
+    ACADEMIC = "ACADEMIC"
+
+
+class WordleStatus(str, enum.Enum):
+    IN_PROGRESS = "IN_PROGRESS"
+    WON = "WON"
+    LOST = "LOST"
+
+
+# --------------------------------------------------------------------------- users
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    user_id: Mapped[int] = mapped_column(primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[UserRole] = mapped_column(Enum(UserRole, name="user_role"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    wordle_games: Mapped[list["WordleGame"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __mapper_args__ = {"polymorphic_on": "role"}
+
+
+class Student(User):
+    __tablename__ = "students"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    kvkk_accepted: Mapped[bool] = mapped_column(default=False)
+
+    registrations: Mapped[list["Registration"]] = relationship(
+        back_populates="student", cascade="all, delete-orphan", passive_deletes=True
+    )
+    calendar_entries: Mapped[list["CalendarEntry"]] = relationship(
+        back_populates="student", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    __mapper_args__ = {"polymorphic_identity": UserRole.STUDENT}
+
+
+class ClubOrganizer(User):
+    __tablename__ = "club_organizers"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(
+        ForeignKey("clubs.club_id", ondelete="RESTRICT"), index=True
+    )
+
+    club: Mapped["Club"] = relationship(back_populates="organizers")
+
+    __mapper_args__ = {"polymorphic_identity": UserRole.ORGANIZER}
+
+
+# --------------------------------------------------------------------------- clubs & events
+
+
+class Club(Base):
+    __tablename__ = "clubs"
+
+    club_id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    organizers: Mapped[list[ClubOrganizer]] = relationship(back_populates="club")
+    events: Mapped[list["Event"]] = relationship(
+        back_populates="club", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Event(Base):
+    __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint("capacity > 0", name="ck_event_capacity_positive"),
+        CheckConstraint(
+            "participant_count >= 0 AND participant_count <= capacity",
+            name="ck_event_participant_count_range",
+        ),
+        CheckConstraint("end_time > start_time", name="ck_event_time_order"),
+    )
+
+    event_id: Mapped[int] = mapped_column(primary_key=True)
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.club_id", ondelete="CASCADE"), index=True)
+    created_by: Mapped[int | None] = mapped_column(
+        ForeignKey("club_organizers.user_id", ondelete="SET NULL")
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[EventCategory] = mapped_column(
+        Enum(EventCategory, name="event_category"), index=True
+    )
+    date: Mapped[date] = mapped_column(Date, index=True)
+    start_time: Mapped[time] = mapped_column(Time)
+    end_time: Mapped[time] = mapped_column(Time)
+    location: Mapped[str] = mapped_column(String(200))
+    capacity: Mapped[int] = mapped_column(Integer)
+    # Denormalised counter, updated inside the SELECT ... FOR UPDATE transaction on attend.
+    participant_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    club: Mapped[Club] = relationship(back_populates="events")
+    creator: Mapped[ClubOrganizer | None] = relationship()
+    registrations: Mapped[list["Registration"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", passive_deletes=True
+    )
+    calendar_entries: Mapped[list["CalendarEntry"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    @property
+    def is_full(self) -> bool:
+        return self.participant_count >= self.capacity
+
+    @property
+    def club_name(self) -> str:
+        return self.club.name
+
+
+class Registration(Base):
+    __tablename__ = "registrations"
+    __table_args__ = (
+        UniqueConstraint("student_id", "event_id", name="uq_registration_student_event"),
+    )
+
+    registration_id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.user_id", ondelete="CASCADE"), index=True
+    )
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"), index=True
+    )
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    student: Mapped[Student] = relationship(back_populates="registrations")
+    event: Mapped[Event] = relationship(back_populates="registrations")
+
+
+class CalendarEntry(Base):
+    __tablename__ = "calendar_entries"
+    __table_args__ = (
+        UniqueConstraint("student_id", "event_id", name="uq_calendar_student_event"),
+    )
+
+    entry_id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.user_id", ondelete="CASCADE"), index=True
+    )
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"), index=True
+    )
+    # Google Calendar event id; needed to remove the entry when the Event is deleted.
+    google_event_id: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    student: Mapped[Student] = relationship(back_populates="calendar_entries")
+    event: Mapped[Event] = relationship(back_populates="calendar_entries")
+
+
+# --------------------------------------------------------------------------- wordle
+
+
+class WordleGame(Base):
+    __tablename__ = "wordle_games"
+    __table_args__ = (
+        UniqueConstraint("user_id", "game_date", name="uq_wordle_user_date"),
+        CheckConstraint("attempts >= 0 AND attempts <= 6", name="ck_wordle_attempts_range"),
+    )
+
+    game_id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), index=True)
+    game_date: Mapped[date] = mapped_column(Date, index=True)
+    target_word: Mapped[str] = mapped_column(String(5))
+    guesses: Mapped[list[str]] = mapped_column(ARRAY(String(5)), default=list, server_default="{}")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    status: Mapped[WordleStatus] = mapped_column(
+        Enum(WordleStatus, name="wordle_status"), default=WordleStatus.IN_PROGRESS
+    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    user: Mapped[User] = relationship(back_populates="wordle_games")
