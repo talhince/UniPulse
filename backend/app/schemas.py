@@ -1,6 +1,7 @@
 """Pydantic request/response models (shapes follow /api-contract.json)."""
 
 import datetime as dt
+import enum
 from typing import Annotated
 
 from pydantic import (
@@ -14,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models import EventCategory, UserRole
+from app.models import EventCategory, UserRole, WordleStatus
 from app.security import validate_password_strength
 
 # bcrypt only uses the first 72 bytes of a password.
@@ -145,4 +146,71 @@ class EventOut(BaseModel):
     capacity: int
     participant_count: int
     is_full: bool
+    club_id: int
     club_name: str
+
+
+# --------------------------------------------------------------------------- clubs
+
+
+class ClubOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    club_id: int
+    name: str
+
+
+# --------------------------------------------------------------------------- registrations & calendar
+
+
+class AttendResponse(BaseModel):
+    registration_id: int
+    participant_count: int
+
+
+class MyEventsResponse(BaseModel):
+    upcoming: list[EventOut]
+    past: list[EventOut]
+
+
+class CalendarEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    entry_id: int
+    google_event_id: str
+
+
+# --------------------------------------------------------------------------- wordle
+
+
+class LetterResult(str, enum.Enum):
+    CORRECT = "CORRECT"
+    PRESENT = "PRESENT"
+    ABSENT = "ABSENT"
+
+
+class WordleGuessRequest(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"guess": "kalem"}})
+
+    guess: Annotated[str, StringConstraints(max_length=32)]
+
+
+class WordleGuessResponse(BaseModel):
+    result: list[LetterResult]
+    status: WordleStatus
+    attempts: int
+
+
+class LeaderboardEntry(BaseModel):
+    rank: int
+    user_id: int
+    full_name: str
+    wins: int
+    avg_attempts: float
+
+
+class WordleStatsResponse(BaseModel):
+    played: int
+    win_rate: float  # percentage, 0-100
+    streak: int
+    top3: list[LeaderboardEntry]

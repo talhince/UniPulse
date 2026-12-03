@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.errors import api_error
-from app.models import ClubOrganizer, User
+from app.models import ClubOrganizer, Student, User
 from app.services.auth_service import AuthService
 
 DbSession = Annotated[Session, Depends(get_db)]
@@ -33,4 +33,12 @@ def get_current_organizer(user: Annotated[User, Depends(get_current_user)]) -> C
     return user
 
 
+def get_current_student(user: Annotated[User, Depends(get_current_user)]) -> Student:
+    if not isinstance(user, Student):
+        raise api_error(403, "STUDENT_ONLY", "Bu işlem yalnızca öğrencilere açıktır.")
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+CurrentStudent = Annotated[Student, Depends(get_current_student)]
 CurrentOrganizer = Annotated[ClubOrganizer, Depends(get_current_organizer)]
