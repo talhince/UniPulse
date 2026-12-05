@@ -1,0 +1,74 @@
+/**
+ * One function per endpoint in /api-contract.json, grouped like the backend
+ * services/controllers in the D3 SDD (AuthService, EventController,
+ * RegistrationService, GoogleCalendarService, GameController).
+ */
+import { request } from './client.js';
+
+export const authApi = {
+  /** POST /auth/register -> UserOut. Public registration always creates a STUDENT. */
+  register: ({ fullName, email, password, kvkkAccepted }) =>
+    request('/auth/register', {
+      method: 'POST',
+      auth: false,
+      body: { full_name: fullName, email, password, kvkk_accepted: kvkkAccepted },
+    }),
+
+  /** POST /auth/login -> { access_token, role, user } */
+  login: ({ email, password }) =>
+    request('/auth/login', { method: 'POST', auth: false, body: { email, password } }),
+};
+
+export const clubApi = {
+  /** GET /clubs -> [{ club_id, name }] */
+  list: (signal) => request('/clubs', { auth: false, signal }),
+};
+
+export const eventApi = {
+  /**
+   * GET /events?date=&category=&club_id=
+   * The feed loads the full list once and filters on the client (SRS FR-3, D3 EventFilter);
+   * the organizer dashboard uses the club_id parameter.
+   */
+  list: ({ date, category, clubId } = {}, signal) => {
+    const params = new URLSearchParams();
+    if (date) params.set('date', date);
+    if (category) params.set('category', category);
+    if (clubId) params.set('club_id', String(clubId));
+    const query = params.toString();
+    return request(`/events${query ? `?${query}` : ''}`, { auth: false, signal });
+  },
+
+  /** GET /events/{event_id} */
+  get: (eventId, signal) => request(`/events/${eventId}`, { auth: false, signal }),
+
+  /** POST /events (Organizer JWT) */
+  create: (payload) => request('/events', { method: 'POST', body: payload }),
+
+  /** PUT /events/{event_id} (Organizer JWT) */
+  update: (eventId, payload) => request(`/events/${eventId}`, { method: 'PUT', body: payload }),
+
+  /** DELETE /events/{event_id} (Organizer JWT) -> 204 */
+  remove: (eventId) => request(`/events/${eventId}`, { method: 'DELETE' }),
+};
+
+export const registrationApi = {
+  /** POST /events/{event_id}/attend (Student JWT) -> { registration_id, participant_count } */
+  attend: (eventId) => request(`/events/${eventId}/attend`, { method: 'POST' }),
+
+  /** GET /students/me/events (Student JWT) -> { upcoming: [...], past: [...] } */
+  myEvents: (signal) => request('/students/me/events', { signal }),
+};
+
+export const calendarApi = {
+  /** POST /events/{event_id}/calendar (Student JWT) -> { entry_id, google_event_id } (201 or 200) */
+  add: (eventId) => request(`/events/${eventId}/calendar`, { method: 'POST' }),
+};
+
+export const wordleApi = {
+  /** POST /wordle/guess (JWT) -> { result, status, attempts } */
+  guess: (guess) => request('/wordle/guess', { method: 'POST', body: { guess } }),
+
+  /** GET /wordle/stats (JWT) -> { played, win_rate, streak, top3 } */
+  stats: (signal) => request('/wordle/stats', { signal }),
+};
