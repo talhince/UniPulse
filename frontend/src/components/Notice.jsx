@@ -1,0 +1,34 @@
+import { IconCheck, IconClose, IconInfo } from './Icons.jsx';
+
+const TONES = {
+  success: 'border-moss/40 bg-moss-soft text-ink',
+  error: 'border-danger/40 bg-danger-soft text-ink',
+  info: 'border-rule bg-paper-2 text-ink',
+};
+
+const ICON_COLOUR = { success: 'text-moss', error: 'text-danger', info: 'text-ink-2' };
+
+/**
+ * Inline message for results of an action (success / error / info).
+ * Errors use role="alert" so screen readers announce them.
+ */
+export function Notice({ tone = 'info', title, children, onDismiss, className = '' }) {
+  const Icon = tone === 'success' ? IconCheck : IconInfo;
+  return (
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={`animate-fade flex items-start gap-3 rounded-md border px-4 py-3 text-[0.95rem] ${TONES[tone]} ${className}`}
+    >
+      <Icon className={`mt-0.5 shrink-0 ${ICON_COLOUR[tone]}`} />
+      <div className="min-w-0 flex-1">
+        {title && <p className="font-semibold">{title}</p>}
+        {children && <div className={title ? 'mt-0.5 text-ink-2' : ''}>{children}</div>}
+      </div>
+      {onDismiss && (
+        <button type="button" onClick={onDismiss} className="-m-1 rounded p-1 text-ink-2 hover:text-ink" aria-label="Dismiss">
+          <IconClose width={16} height={16} />
+        </button>
+      )}
+    </div>
+  );
+}
