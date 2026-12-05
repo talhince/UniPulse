@@ -1,0 +1,318 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { eventApi } from '../api/services.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { Field } from '../components/Field.jsx';
+import { Notice } from '../components/Notice.jsx';
+import { ErrorState, Spinner } from '../components/StateViews.jsx';
+import { IconArrowLeft } from '../components/Icons.jsx';
+import { CATEGORIES } from '../lib/categories.js';
+import { errorMessage, fieldErrors } from '../lib/errors.js';
+import { campusNow, normaliseTime, shortTime } from '../lib/time.js';
+import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+
+const MAX_CAPACITY = 1_000_000;
+
+const EMPTY_FORM = {
+  title: '',
+  category: CATEGORIES[0].value,
+  date: '',
+  start_time: '14:00',
+  end_time: '16:00',
+  location: '',
+  capacity: '50',
+  description: '',
+};
+
+/**
+ * Create & Edit Event form (SRS US-10/US-11, D3 "Create Event" sequence & activity diagrams).
+ * Validation errors appear directly under each field; server errors are mapped the same way.
+ */
+export default function EventEditor() {
+  const { eventId } = useParams();
+  const isEdit = Boolean(eventId);
+  const id = isEdit ? Number(eventId) : null;
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
+  useDocumentTitle(isEdit ? 'Edit event' : 'Create event');
+
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [loadedEvent, setLoadedEvent] = useState(null);
+  const [loading, setLoading] = useState(isEdit);
+  const [loadError, setLoadError] = useState(null);
+
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!isEdit) return undefined;
+    if (!Number.isInteger(id) || id <= 0) {
+      setLoadError({ code: 'EVENT_NOT_FOUND' });
+      setLoading(false);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    eventApi
+      .get(id, controller.signal)
+      .then((ev) => {
+        if (ev.club_id !== user.club_id) {
+          setLoadError({ code: 'NOT_CLUB_ORGANIZER' });
+          return;
+        }
+        setLoadedEvent(ev);
+        setForm({
+          title: ev.title,
+          category: ev.category,
+          date: ev.date,
+          start_time: shortTime(ev.start_time),
+          end_time: shortTime(ev.end_time),
+          location: ev.location,
+          capacity: String(ev.capacity),
+          description: ev.description || '',
+        });
+      })
+      .catch((err) => {
+        if (err.name !== 'AbortError') setLoadError(err);
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, [id, isEdit, user.club_id]);
+
+  const setField = (name, value) => {
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }));
+  };
+
+  const validate = () => {
+    const out = {};
+    const now = campusNow();
+    const title = form.title.trim();
+    const location = form.location.trim();
+
+    if (!title) out.title = 'Enter an event title.';
+    else if (title.length > 200) out.title = 'Keep the title under 200 characters.';
+
+    if (!form.category) out.category = 'Choose a category.';
+
+    if (!form.date) out.date = 'Choose a date.';
+    else if (!isEdit && form.date < now.date) out.date = 'The event date cannot be in the past.';
+
+    if (!form.start_time) out.start_time = 'Enter a start time.';
+    if (!form.end_time) out.end_time = 'Enter an end time.';
+    if (form.start_time && form.end_time) {
+      const start = normaliseTime(form.start_time);
+      const end = normaliseTime(form.end_time);
+      if (end <= start) out.end_time = 'The end time must be after the start time.';
+      else if (!isEdit && form.date === now.date && end <= now.time) {
+        out.end_time = 'An event today must end in the future.';
+      }
+    }
+
+    if (!location) out.location = 'Enter where the event will take place.';
+    else if (location.length > 200) out.location = 'Keep the location under 200 characters.';
+
+    const cap = Number(form.capacity);
+    if (!Number.isInteger(cap) || cap <= 0) out.capacity = 'Capacity must be a whole number greater than 0.';
+    else if (cap > MAX_CAPACITY) out.capacity = `Capacity must be ${MAX_CAPACITY.toLocaleString('en-GB')} or less.`;
+    else if (loadedEvent && cap < loadedEvent.participant_count) {
+      out.capacity = `Capacity can’t be below the ${loadedEvent.participant_count} students already registered.`;
+    }
+
+    return out;
+  };
+
+  const onSubmit = async (event) => {
+    event.preventDefault();
+    const nextErrors = validate();
+    setErrors(nextErrors);
+    setFormError(null);
+    if (Object.keys(nextErrors).length) return;
+
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim() || null,
+      category: form.category,
+      date: form.date,
+      start_time: normaliseTime(form.start_time),
+      end_time: normaliseTime(form.end_time),
+      location: form.location.trim(),
+      capacity: Number(form.capacity),
+    };
+
+    setBusy(true);
+    try {
+      const saved = isEdit ? await eventApi.update(id, payload) : await eventApi.create(payload);
+      navigate('/dashboard', {
+        replace: true,
+        state: {
+          notice: {
+            tone: 'success',
+            text: isEdit ? `Saved changes to “${saved.title}”.` : `Published “${saved.title}” on the main feed.`,
+          },
+        },
+      });
+    } catch (err) {
+      const mapped = fieldErrors(err);
+      if (err.code === 'CAPACITY_BELOW_PARTICIPANTS') mapped.capacity = errorMessage(err);
+      setErrors(mapped);
+      setFormError(mapped._form || errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="shell py-12">
+        <BackToDashboard />
+        <div className="mt-16">
+          <Spinner label="Loading event" />
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="shell py-12">
+        <BackToDashboard />
+        <div className="mt-8">
+          <ErrorState error={loadError} title="Can’t edit this event" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="shell py-10 sm:py-12">
+      <BackToDashboard />
+
+      <div className="mt-8 max-w-2xl">
+        <h1 className="text-[2.4rem] leading-none sm:text-5xl">{isEdit ? 'Edit event' : 'Create event'}</h1>
+        <p className="mt-3 text-ink-2">
+          {isEdit
+            ? 'Changes appear immediately on the main feed and on the event’s page.'
+            : 'Fill in the details below. Published events appear immediately on the main feed.'}
+        </p>
+
+        <form onSubmit={onSubmit} noValidate className="mt-10 space-y-6">
+          <Field label="Title" error={errors.title}>
+            <input
+              className="input"
+              type="text"
+              maxLength={200}
+              value={form.title}
+              onChange={(e) => setField('title', e.target.value)}
+              placeholder="e.g. Acoustic Night"
+            />
+          </Field>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Category" error={errors.category}>
+              <select className="input" value={form.category} onChange={(e) => setField('category', e.target.value)}>
+                {CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field
+              label="Capacity"
+              error={errors.capacity}
+              hint={
+                loadedEvent && loadedEvent.participant_count > 0
+                  ? `${loadedEvent.participant_count} already registered.`
+                  : 'Maximum number of students.'
+              }
+            >
+              <input
+                className="input nums"
+                type="number"
+                min={loadedEvent ? Math.max(1, loadedEvent.participant_count) : 1}
+                max={MAX_CAPACITY}
+                step={1}
+                inputMode="numeric"
+                value={form.capacity}
+                onChange={(e) => setField('capacity', e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-3">
+            <Field label="Date" error={errors.date}>
+              <input
+                className="input"
+                type="date"
+                min={isEdit ? undefined : campusNow().date}
+                value={form.date}
+                onChange={(e) => setField('date', e.target.value)}
+              />
+            </Field>
+
+            <Field label="Start time" error={errors.start_time}>
+              <input
+                className="input"
+                type="time"
+                value={form.start_time}
+                onChange={(e) => setField('start_time', e.target.value)}
+              />
+            </Field>
+
+            <Field label="End time" error={errors.end_time}>
+              <input
+                className="input"
+                type="time"
+                value={form.end_time}
+                onChange={(e) => setField('end_time', e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <Field label="Location" error={errors.location}>
+            <input
+              className="input"
+              type="text"
+              maxLength={200}
+              value={form.location}
+              onChange={(e) => setField('location', e.target.value)}
+              placeholder="e.g. Engineering Building B-101"
+            />
+          </Field>
+
+          <Field label="Description" optional error={errors.description} hint="What should students expect or bring?">
+            <textarea
+              className="input"
+              rows={5}
+              value={form.description}
+              onChange={(e) => setField('description', e.target.value)}
+            />
+          </Field>
+
+          {formError && <Notice tone="error">{formError}</Notice>}
+
+          <div className="flex flex-col-reverse gap-3 border-t border-rule pt-6 sm:flex-row sm:justify-end">
+            <Link to="/dashboard" className="btn btn-secondary">
+              Cancel
+            </Link>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? (isEdit ? 'Saving…' : 'Publishing…') : isEdit ? 'Save changes' : 'Publish event'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function BackToDashboard() {
+  return (
+    <Link to="/dashboard" className="inline-flex items-center gap-2 text-[0.95rem] text-ink-2 transition-colors hover:text-ink">
+      <IconArrowLeft width={16} height={16} /> Club dashboard
+    </Link>
+  );
+}
