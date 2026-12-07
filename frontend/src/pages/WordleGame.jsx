@@ -182,22 +182,22 @@ export default function WordleGame() {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return;
       if (event.key === 'Enter') {
+        // A focused link or button keeps its normal Enter behaviour.
+        if (event.target.closest?.('a, button')) return;
         event.preventDefault();
         pressKey('ENTER');
-      } else if (event.key === 'Backspace') {
-        event.preventDefault();
-        pressKey('BACK');
-      } else if (event.key.length === 1) {
-        const lower = trLower(event.key);
-        if (VALID_LETTER.test(lower)) {
-          event.preventDefault();
-          pressKey(lower);
-        }
+        return;
       }
+      const key = event.key === 'Backspace' ? 'BACK' : trLower(event.key);
+      if (key !== 'BACK' && !VALID_LETTER.test(key)) return;
+      event.preventDefault();
+      // Typing means "playing": drop focus left on e.g. a nav link so Enter submits.
+      if (board.status === 'IN_PROGRESS') document.activeElement?.blur();
+      pressKey(key);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pressKey]);
+  }, [board.status, pressKey]);
 
   const activeRowIndex = board.status === 'IN_PROGRESS' ? board.rows.length : -1;
 
@@ -295,6 +295,8 @@ export default function WordleGame() {
                       key={key}
                       type="button"
                       disabled={busy || board.status !== 'IN_PROGRESS'}
+                      // A mouse click must not take focus, or Enter would repeat this key.
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => pressKey(key)}
                       data-state={!isAction ? keyStates[key] : undefined}
                       className={`key ${isAction ? 'key-wide' : ''}`}

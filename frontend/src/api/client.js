@@ -1,14 +1,14 @@
 /**
  * Thin fetch wrapper for the UniPulse REST API.
  *
- * - Base URL comes from VITE_API_BASE_URL and defaults to the `baseUrl` in /api-contract.json.
+ * - Base URL comes from VITE_API_URL and defaults to the `baseUrl` in /api-contract.json.
  * - Adds the JWT as a Bearer token when a session exists.
  * - Normalises every failure into an ApiError carrying the contract error `code`
  *   ({ detail: { code, message } }), FastAPI validation errors (422) or network errors.
  */
 import { readSession } from '../lib/storage.js';
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(
   /\/+$/,
   '',
 );

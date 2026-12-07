@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
@@ -38,16 +38,17 @@ const navClass = ({ isActive }) =>
 function Header() {
   const { isLoggedIn, user, role, logout } = useAuth();
   const items = useNavItems();
-  const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Close the mobile menu after navigating.
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
+  // A full load, not navigate(): otherwise the route guard of the page being left redirects
+  // to /login?next=... first, and the next user to log in would be sent to that page.
   const onLogout = () => {
     logout();
-    navigate('/');
+    window.location.replace('/');
   };
 
   const loginTarget = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
