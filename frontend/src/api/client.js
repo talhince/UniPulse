@@ -96,5 +96,8 @@ export async function request(path, { method = 'GET', body, auth = true, signal 
   // A rejected token means the session is over (expired, revoked or user removed).
   if (response.status === 401 && token && unauthorizedHandler) unauthorizedHandler(error);
 
+  // Reopens the privacy notice (see OrganizerPrivacy) when an action was refused for lack of it.
+  if (error.code === 'KVKK_REQUIRED') window.dispatchEvent(new Event('unipulse:kvkk'));
+
   throw error;
 }

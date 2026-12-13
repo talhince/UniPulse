@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { eventApi } from '../api/services.js';
+import { eventApi, organizerApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Field } from '../components/Field.jsx';
@@ -14,6 +14,7 @@ import { focusFirstInvalid } from '../lib/focusInvalid.js';
 import { posterSrc } from '../lib/poster.js';
 import { campusNow, normaliseTime, shortTime } from '../lib/time.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+import { useMyClubs } from '../hooks/useMyClubs.js';
 
 const MAX_CAPACITY = 1_000_000;
 
@@ -37,6 +38,7 @@ const formFields = (ev) => ({
   location: ev.location,
   capacity: String(ev.capacity),
   description: ev.description || '',
+  club_id: ev.club_id,
 });
 
 /**
@@ -63,6 +65,8 @@ export default function EventEditor() {
   const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
   const home = isAdmin ? '/admin' : '/dashboard';
+  const clubs = useMyClubs(); // asked for only when there is more than one to choose from
+  const chooseClub = !isEdit && clubs?.length > 1;
 
   useDocumentTitle(isEdit ? 'Edit event' : 'Create event');
 
@@ -96,10 +100,12 @@ export default function EventEditor() {
     }
     const controller = new AbortController();
     setLoading(true);
-    eventApi
-      .get(id, controller.signal)
-      .then((ev) => {
-        if (!isAdmin && ev.club_id !== user.club_id) {
+    Promise.all([
+      eventApi.get(id, controller.signal),
+      isAdmin ? [] : organizerApi.myClubs(controller.signal),
+    ])
+      .then(([ev, mine]) => {
+        if (!isAdmin && !mine.some((c) => c.club_id === ev.club_id)) {
           setLoadError({ code: 'NOT_CLUB_ORGANIZER' });
           return;
         }
@@ -111,9 +117,12 @@ export default function EventEditor() {
       .catch((err) => {
         if (err.name !== 'AbortError') setLoadError(err);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        // A cancelled load (React starts it twice in development) must not show an empty form.
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
-  }, [id, isEdit, isAdmin, user.club_id, user.user_id]);
+  }, [id, isEdit, isAdmin, user.user_id]);
 
   // Keep a duplicated event as the draft, so a reload does not lose it.
   useEffect(() => {
@@ -197,6 +206,7 @@ export default function EventEditor() {
       end_time: normaliseTime(form.end_time),
       location: form.location.trim(),
       capacity: Number(form.capacity),
+      ...(chooseClub && { club_id: Number(form.club_id || clubs[0].club_id) }),
     };
 
     // Registered students planned around the old time and place: ask before changing them.
@@ -301,6 +311,22 @@ export default function EventEditor() {
         )}
 
         <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-10 space-y-6">
+          {chooseClub && (
+            <Field label="Club" hint="Which club is this event for?">
+              <select
+                className="input"
+                value={form.club_id || clubs[0].club_id}
+                onChange={(e) => setField('club_id', e.target.value)}
+              >
+                {clubs.map((c) => (
+                  <option key={c.club_id} value={c.club_id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+
           <Field label="Title" error={errors.title}>
             <input
               className="input"

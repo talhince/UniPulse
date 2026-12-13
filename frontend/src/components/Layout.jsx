@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ParticleBackground } from './ParticleBackground.jsx';
 import { OrganizerNotices } from './OrganizerNotices.jsx';
+import { OrganizerPrivacy } from './OrganizerPrivacy.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
 
@@ -165,7 +166,7 @@ function Footer() {
 }
 
 export default function Layout() {
-  const { isOrganizer } = useAuth();
+  const { isOrganizer, isStudent } = useAuth();
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -176,6 +177,7 @@ export default function Layout() {
       </a>
       <ParticleBackground />
       {isOrganizer && <OrganizerNotices />}
+      {isOrganizer && isStudent && <OrganizerPrivacy />}
       <Header />
       <main id="main" className="flex-1">
         <Outlet />

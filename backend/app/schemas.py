@@ -83,6 +83,7 @@ class UserOut(BaseModel):
     email: str
     role: UserRole
     club_id: int | None = None  # only for ORGANIZER
+    is_student: bool = False  # may attend events (students, and organizers flagged by SKS)
 
 
 class LoginResponse(BaseModel):
@@ -121,6 +122,8 @@ class EventWrite(BaseModel):
     end_time: dt.time
     location: ShortText
     capacity: int = Field(gt=0, le=1_000_000)
+    # Only used when creating: which of the organizer's clubs the event belongs to.
+    club_id: int | None = None
 
     @field_validator("start_time", "end_time")
     @classmethod
@@ -287,14 +290,18 @@ class OrganizerCreate(PasswordReset):
     full_name: Name
     email: EmailStr
     club_name: Name
+    is_student: bool = False
+
+
+class PrivacyStatusOut(BaseModel):
+    required: bool
 
 
 class OrganizerAccountOut(BaseModel):
     user_id: int
     full_name: str
     email: str
-    club_id: int
-    club_name: str
+    clubs: list[ClubOut]
 
 
 class StudentAccountOut(BaseModel):
@@ -302,3 +309,18 @@ class StudentAccountOut(BaseModel):
     full_name: str
     email: str
     registration_count: int
+
+
+class ClubWrite(BaseModel):
+    name: Name
+
+
+class AdminClubOut(BaseModel):
+    club_id: int
+    name: str
+    organizer_count: int
+    event_count: int
+
+
+class ClubMember(BaseModel):
+    user_id: int

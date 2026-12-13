@@ -77,6 +77,9 @@ export const registrationApi = {
 
 /** Cancellations of the organizer's club events by SKS. */
 export const organizerApi = {
+  privacy: () => request('/organizers/me/privacy'),
+  acceptPrivacy: () => request('/organizers/me/privacy/accept', { method: 'POST' }),
+  myClubs: (signal) => request('/organizers/me/clubs', { signal }),
   notifications: (signal) => request('/organizers/me/notifications', { signal }),
   markSeen: (eventId) => request(`/organizers/me/notifications/${eventId}/seen`, { method: 'POST' }),
 };
@@ -86,6 +89,13 @@ export const adminApi = {
   events: (signal) => request('/admin/events', { signal }),
   cancel: (eventId, reason) => request(`/admin/events/${eventId}/cancel`, { method: 'POST', body: { reason } }),
   restore: (eventId) => request(`/admin/events/${eventId}/cancel`, { method: 'DELETE' }),
+  clubs: (signal) => request('/admin/clubs', { signal }),
+  createClub: (name) => request('/admin/clubs', { method: 'POST', body: { name } }),
+  renameClub: (clubId, name) => request(`/admin/clubs/${clubId}`, { method: 'PUT', body: { name } }),
+  deleteClub: (clubId) => request(`/admin/clubs/${clubId}`, { method: 'DELETE' }),
+  addToClub: (clubId, userId) =>
+    request(`/admin/clubs/${clubId}/organizers`, { method: 'POST', body: { user_id: userId } }),
+  removeFromClub: (clubId, userId) => request(`/admin/clubs/${clubId}/organizers/${userId}`, { method: 'DELETE' }),
   organizers: (signal) => request('/admin/organizers', { signal }),
   createOrganizer: (body) => request('/admin/organizers', { method: 'POST', body }),
   resetPassword: (userId, password) =>

@@ -12,6 +12,7 @@ from app.errors import api_error
 from app.models import ClubOrganizer, Student, User
 from app.schemas import LoginRequest, LoginResponse, RegisterRequest, UserOut
 from app.security import hash_password, verify_password
+from app.services.student_access import is_student
 
 # Verified against when the e-mail is unknown, so both failures take similar time.
 _DUMMY_HASH = hash_password("Dummy-Password-1")
@@ -83,14 +84,14 @@ class AuthService:
             raise _unauthorized("INVALID_TOKEN", "Token'a ait kullanıcı bulunamadı.")
         return user
 
-    @staticmethod
-    def to_user_out(user: User) -> UserOut:
+    def to_user_out(self, user: User) -> UserOut:
         return UserOut(
             user_id=user.user_id,
             full_name=user.full_name,
             email=user.email,
             role=user.role,
             club_id=user.club_id if isinstance(user, ClubOrganizer) else None,
+            is_student=is_student(self.db, user.user_id),
         )
 
     def _find_by_email(self, email: str) -> User | None:

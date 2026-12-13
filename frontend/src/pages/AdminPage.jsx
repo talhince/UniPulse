@@ -17,6 +17,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const TABS = [
   { id: 'events', label: 'Events' },
+  { id: 'clubs', label: 'Clubs' },
   { id: 'organizers', label: 'Organizers' },
   { id: 'students', label: 'Students' },
 ];
@@ -122,6 +123,7 @@ function AdminPanel() {
       </div>
       <section id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`} className="mt-6">
         {tab === 'events' && <AdminEvents />}
+        {tab === 'clubs' && <AdminClubs />}
         {tab === 'organizers' && <AdminOrganizers />}
         {tab === 'students' && <AdminStudents />}
       </section>
@@ -354,44 +356,241 @@ function AdminEvents() {
   );
 }
 
-// --------------------------------------------------------------------------------- organizers
+// -------------------------------------------------------------------------------------- clubs
 
-const EMPTY_ORGANIZER = { full_name: '', email: '', password: '', club_name: '' };
-
-function AdminOrganizers() {
-  const { items, error, load } = useList(adminApi.organizers);
-  const action = useAction(load);
-  const [clubs, setClubs] = useState([]);
-  const [form, setForm] = useState(EMPTY_ORGANIZER);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState(null);
-  const [created, setCreated] = useState(null);
+function AdminClubs() {
+  const { items, error, load } = useList(adminApi.clubs);
+  const organizers = useList(adminApi.organizers);
+  const action = useAction(async () => {
+    await Promise.all([load(), organizers.load()]);
+  });
+  const [name, setName] = useState('');
+  const [createError, setCreateError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [resetting, setResetting] = useState(null);
-  const [newPassword, setNewPassword] = useState('');
+  const [renaming, setRenaming] = useState(null);
+  const [newName, setNewName] = useState('');
+  const [chosen, setChosen] = useState('');
+  const [removing, setRemoving] = useState(null); // { organizer, club }
   const [deleting, setDeleting] = useState(null);
-  const formRef = useRef(null);
-
-  useEffect(() => {
-    clubApi.list().then(setClubs).catch(() => {});
-  }, [items]);
-
-  const setField = (name) => (e) => {
-    setForm((f) => ({ ...f, [name]: e.target.value }));
-    setErrors((f) => ({ ...f, [name]: undefined }));
-  };
+  const [addingTo, setAddingTo] = useState(null); // club that gets another organizer
 
   const onCreate = async (event) => {
     event.preventDefault();
+    if (!name.trim()) {
+      setCreateError('Enter a club name.');
+      return;
+    }
+    setBusy(true);
+    setCreateError(null);
+    try {
+      await adminApi.createClub(name.trim());
+      setName('');
+      await load();
+    } catch (err) {
+      setCreateError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const close = () => {
+    setRenaming(null);
+    setAddingTo(null);
+    setRemoving(null);
+    setDeleting(null);
+    action.reset();
+  };
+
+  return (
+    <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <Loading items={items} error={error} load={load} empty="No clubs yet">
+        <ul className="space-y-4 self-start">
+          {items?.map((club) => {
+            const members = (organizers.items ?? []).filter((o) => inClub(o, club.club_id));
+            const inUse = club.organizer_count > 0 || club.event_count > 0;
+            return (
+              <li key={club.club_id} data-club={club.name} className="rounded-lg border border-rule bg-paper-2 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl" lang={contentLang(club.name)}>
+                      {club.name}
+                    </h2>
+                    <p className="text-sm text-ink-2">
+                      {club.organizer_count} {club.organizer_count === 1 ? 'organizer' : 'organizers'} ·{' '}
+                      {club.event_count} {club.event_count === 1 ? 'event' : 'events'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setRenaming(club);
+                        setNewName(club.name);
+                      }}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-quiet btn-sm text-danger"
+                      disabled={inUse}
+                      title={inUse ? 'Only a club with no organizers and no events can be deleted' : undefined}
+                      onClick={() => setDeleting(club)}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+
+                <ul className="mt-3 divide-y divide-rule border-t border-rule">
+                  {members.map((o) => (
+                    <li key={o.user_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <p className="min-w-0 break-all text-sm">
+                        <span className="font-semibold" lang="tr">
+                          {o.full_name}
+                        </span>{' '}
+                        <span className="text-ink-2">{o.email}</span>
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn-quiet btn-sm"
+                        disabled={o.clubs.length === 1}
+                        title={o.clubs.length === 1 ? 'An organizer must stay in at least one club' : undefined}
+                        onClick={() => setRemoving({ organizer: o, club })}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" className="btn btn-secondary btn-sm mt-3" onClick={() => {
+                    setChosen('');
+                    setAddingTo(club);
+                  }}
+                >
+                  Add organizer
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Loading>
+
+      <form onSubmit={onCreate} noValidate className="space-y-4 self-start rounded-lg border border-rule bg-paper-2 p-5">
+        <h2 className="text-2xl">New club</h2>
+        <Field label="Club name" error={createError}>
+          <input className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
+          {busy ? 'Creating…' : 'Create club'}
+        </button>
+      </form>
+
+      <ConfirmDialog
+        open={Boolean(addingTo)}
+        title={`Add an organizer to ${addingTo?.name ?? ''}`}
+        confirmLabel="Add to club"
+        tone="primary"
+        busy={action.busy}
+        onCancel={close}
+        onConfirm={() => chosen && action.run(() => adminApi.addToClub(addingTo.club_id, Number(chosen)), close)}
+      >
+        {addingTo && (organizers.items ?? []).every((o) => inClub(o, addingTo.club_id)) ? (
+          <p>Every organizer is already in this club. Create new accounts in the Organizers tab.</p>
+        ) : (
+          <Field label="Organizer" hint="New accounts are created in the Organizers tab.">
+            <select className="input" value={chosen} onChange={(e) => setChosen(e.target.value)}>
+              <option value="">Choose an organizer…</option>
+              {addingTo &&
+                organizers.items
+                  ?.filter((o) => !inClub(o, addingTo.club_id))
+                  .map((o) => (
+                    <option key={o.user_id} value={o.user_id}>
+                      {o.full_name} ({o.email})
+                    </option>
+                  ))}
+            </select>
+          </Field>
+        )}
+        {action.error && <p className="mt-3 text-danger">{action.error}</p>}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(renaming)}
+        title="Rename club"
+        confirmLabel="Save name"
+        tone="primary"
+        busy={action.busy}
+        onCancel={close}
+        onConfirm={() => action.run(() => adminApi.renameClub(renaming.club_id, newName.trim()), close)}
+      >
+        <Field label="New name">
+          <input className="input" value={newName} maxLength={120} onChange={(e) => setNewName(e.target.value)} />
+        </Field>
+        {action.error && <p className="mt-3 text-danger">{action.error}</p>}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(removing)}
+        title="Remove from this club?"
+        confirmLabel="Remove"
+        busy={action.busy}
+        onCancel={close}
+        onConfirm={() =>
+          action.run(() => adminApi.removeFromClub(removing.club.club_id, removing.organizer.user_id), close)
+        }
+      >
+        <p>
+          {removing?.organizer.email} can no longer manage {removing?.club.name}’s events. The account stays.
+        </p>
+        {action.error && <p className="mt-3 text-danger">{action.error}</p>}
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title="Delete this club?"
+        confirmLabel="Delete club"
+        busy={action.busy}
+        onCancel={close}
+        onConfirm={() => action.run(() => adminApi.deleteClub(deleting.club_id), close)}
+      >
+        <p>“{deleting?.name}” is removed.</p>
+        {action.error && <p className="mt-3 text-danger">{action.error}</p>}
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+// --------------------------------------------------------------------------------- organizers
+
+const inClub = (organizer, clubId) => organizer.clubs.some((c) => c.club_id === clubId);
+
+const EMPTY_ORGANIZER = { full_name: '', email: '', password: '', club_name: '', is_student: false };
+
+/** New organizer account. The first club is chosen (or typed) here; more can be added in the Clubs tab. */
+function OrganizerForm({ clubs, onCreated }) {
+  const [form, setForm] = useState(EMPTY_ORGANIZER);
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef(null);
+
+  const setField = (name) => (e) => {
+    const value = name === 'is_student' ? e.target.checked : e.target.value;
+    setForm((f) => ({ ...f, [name]: value }));
+    setErrors((f) => ({ ...f, [name]: undefined }));
+  };
+
+  const onSubmit = async (event) => {
+    event.preventDefault();
     setBusy(true);
     setFormError(null);
-    setCreated(null);
     try {
       const organizer = await adminApi.createOrganizer(form);
-      setCreated(`${organizer.email} can now log in as an organizer of ${organizer.club_name}.`);
       setForm(EMPTY_ORGANIZER);
       setErrors({});
-      await load();
+      await onCreated(organizer);
     } catch (err) {
       const mapped = fieldErrors(err);
       setErrors(mapped);
@@ -401,6 +600,57 @@ function AdminOrganizers() {
       setBusy(false);
     }
   };
+
+  return (
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
+      <Field label="Full name" error={errors.full_name}>
+        <input className="input" value={form.full_name} maxLength={120} onChange={setField('full_name')} />
+      </Field>
+      <Field label="Email" error={errors.email}>
+        <input className="input" type="email" autoComplete="off" value={form.email} onChange={setField('email')} />
+      </Field>
+      <Field label="Password" error={errors.password} hint="An uppercase letter, a lowercase letter and a number.">
+        <input className="input" type="password" autoComplete="new-password" value={form.password} onChange={setField('password')} />
+      </Field>
+      <Field label="Club" error={errors.club_name} hint="Pick a club or type a new name.">
+        <input className="input" list="club-names" maxLength={120} value={form.club_name} onChange={setField('club_name')} />
+      </Field>
+      <datalist id="club-names">
+        {clubs.map((c) => (
+          <option key={c.club_id} value={c.name} />
+        ))}
+      </datalist>
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-[0.95rem]">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]"
+          checked={form.is_student}
+          onChange={setField('is_student')}
+        />
+        <span>Also a student (can attend events). Leave off for companies.</span>
+      </label>
+      {formError && <Notice tone="error">{formError}</Notice>}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Creating…' : 'Create organizer'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function AdminOrganizers() {
+  const { items, error, load } = useList(adminApi.organizers);
+  const action = useAction(load);
+  const [clubs, setClubs] = useState([]);
+  const [created, setCreated] = useState(null);
+  const [resetting, setResetting] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [deleting, setDeleting] = useState(null);
+
+  useEffect(() => {
+    clubApi.list().then(setClubs).catch(() => {});
+  }, [items]);
 
   const close = () => {
     setResetting(null);
@@ -420,10 +670,10 @@ function AdminOrganizers() {
                   {o.full_name}
                 </p>
                 <p className="break-all text-sm text-ink-2">
-                  {o.email} · <span lang={contentLang(o.club_name)}>{o.club_name}</span>
+                  {o.email} · {o.clubs.map((c) => c.name).join(', ')}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setResetting(o)}>
                   Reset password
                 </button>
@@ -436,31 +686,21 @@ function AdminOrganizers() {
         </ul>
       </Loading>
 
-      <form ref={formRef} onSubmit={onCreate} noValidate className="space-y-4 self-start rounded-lg border border-rule bg-paper-2 p-5">
+      <div className="self-start rounded-lg border border-rule bg-paper-2 p-5">
         <h2 className="text-2xl">New organizer</h2>
-        <Field label="Full name" error={errors.full_name}>
-          <input className="input" value={form.full_name} maxLength={120} onChange={setField('full_name')} />
-        </Field>
-        <Field label="Email" error={errors.email}>
-          <input className="input" type="email" autoComplete="off" value={form.email} onChange={setField('email')} />
-        </Field>
-        <Field label="Password" error={errors.password} hint="An uppercase letter, a lowercase letter and a number.">
-          <input className="input" type="password" autoComplete="new-password" value={form.password} onChange={setField('password')} />
-        </Field>
-        <Field label="Club" error={errors.club_name} hint="Pick a club or type a new name.">
-          <input className="input" list="club-names" maxLength={120} value={form.club_name} onChange={setField('club_name')} />
-        </Field>
-        <datalist id="club-names">
-          {clubs.map((c) => (
-            <option key={c.club_id} value={c.name} />
-          ))}
-        </datalist>
-        {formError && <Notice tone="error">{formError}</Notice>}
-        {created && <Notice tone="success">{created}</Notice>}
-        <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-          {busy ? 'Creating…' : 'Create organizer'}
-        </button>
-      </form>
+        <OrganizerForm
+          clubs={clubs}
+          onCreated={async (organizer) => {
+            setCreated(`${organizer.email} can now log in as an organizer of ${organizer.clubs[0].name}.`);
+            await load();
+          }}
+        />
+        {created && (
+          <Notice tone="success" className="mt-4">
+            {created}
+          </Notice>
+        )}
+      </div>
 
       <ConfirmDialog
         open={Boolean(resetting)}

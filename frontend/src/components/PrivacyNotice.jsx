@@ -4,13 +4,14 @@ import { Dialog } from './Dialog.jsx';
  * Privacy notice shown during registration (D3 "Accept Privacy Notice", SRS KVKK requirement).
  * Its content describes exactly what this application stores.
  */
-export function PrivacyNotice({ open, onClose, onAccept }) {
+export function PrivacyNotice({ open, onClose, onAccept, intro, closeLabel = 'Close' }) {
   return (
     <Dialog open={open} onClose={onClose} labelledBy="privacy-title" className="w-[min(36rem,calc(100vw-2rem))]">
       <div className="max-h-[80dvh] overflow-y-auto p-6 sm:p-8">
         <h2 id="privacy-title" className="text-2xl">
           Privacy notice (KVKK)
         </h2>
+        {intro && <p className="mt-4 rounded-md bg-paper-2 p-4 font-semibold">{intro}</p>}
         <div className="mt-4 space-y-4 text-[0.95rem] text-ink-2">
           <p>
             UniPulse processes your personal data in line with the Turkish Personal Data Protection Law
@@ -43,7 +44,7 @@ export function PrivacyNotice({ open, onClose, onAccept }) {
         </div>
         <div className="mt-7 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Close
+            {closeLabel}
           </button>
           {onAccept && (
             <button type="button" className="btn btn-primary" onClick={onAccept}>
