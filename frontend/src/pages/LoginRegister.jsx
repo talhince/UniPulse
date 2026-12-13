@@ -145,7 +145,8 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
     try {
       const session = await login({ email: email.trim(), password, expectedRole });
       // D3: students "see the event feed"; organizers open their club dashboard.
-      navigate(next || (session.role === 'ORGANIZER' ? '/dashboard' : '/'), { replace: true });
+      const toDashboard = session.role === 'ORGANIZER' && expectedRole !== 'STUDENT';
+      navigate(next || (toDashboard ? '/dashboard' : '/'), { replace: true });
     } catch (error) {
       if (error.code === 'ROLE_MISMATCH' && error.fields.actualRole === 'ADMIN') {
         setFormError(

@@ -20,7 +20,6 @@ from app.models import (
     EventCategory,
     EventImage,
     Registration,
-    Student,
     User,
 )
 from app.schemas import EventOut, EventWrite, ParticipantOut
@@ -66,9 +65,13 @@ class EventController:
         return event
 
     def create_event(self, data: EventWrite, organizer: ClubOrganizer) -> Event:
+        club_id = data.club_id or organizer.club_id
+        club = next((c for c in organizer.clubs if c.club_id == club_id), None)
+        if club is None:
+            raise api_error(403, "NOT_CLUB_ORGANIZER", "Bu kulübün organizatörü değilsiniz.")
         event = Event(
-            **data.model_dump(),
-            club=organizer.club,
+            **data.model_dump(exclude={"club_id"}),
+            club=club,
             creator=organizer,
             participant_count=0,
         )
@@ -79,8 +82,8 @@ class EventController:
     def participants(self, event_id: int, manager: User) -> list[ParticipantOut]:
         self._check_owner(self.get_event(event_id), manager)
         rows = self.db.execute(
-            select(Student.user_id, Student.full_name, Student.email, Registration.registered_at)
-            .join(Registration, Registration.student_id == Student.user_id)
+            select(User.user_id, User.full_name, User.email, Registration.registered_at)
+            .join(Registration, Registration.student_id == User.user_id)
             .where(Registration.event_id == event_id)
             .order_by(Registration.registered_at, Registration.registration_id)
         )
@@ -97,7 +100,7 @@ class EventController:
                 "CAPACITY_BELOW_PARTICIPANTS",
                 f"Kapasite mevcut katılımcı sayısından ({event.participant_count}) az olamaz.",
             )
-        for field, value in data.model_dump().items():
+        for field, value in data.model_dump(exclude={"club_id"}).items():
             setattr(event, field, value)
         self.db.commit()
         return event
@@ -163,7 +166,7 @@ class EventController:
 
     @staticmethod
     def _check_owner(event: Event, manager: User) -> None:
-        if not isinstance(manager, Admin) and event.club_id != manager.club_id:
+        if not isinstance(manager, Admin) and event.club_id not in manager.club_ids:
             raise api_error(
                 403, "NOT_CLUB_ORGANIZER", "Yalnızca kendi kulübünüzün etkinliklerini yönetebilirsiniz."
             )

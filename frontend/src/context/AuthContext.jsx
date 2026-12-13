@@ -27,7 +27,9 @@ export function AuthProvider({ children }) {
    */
   const login = useCallback(async ({ email, password, expectedRole }) => {
     const data = await authApi.login({ email, password });
-    if (expectedRole && data.role !== expectedRole) {
+    // An organizer who is also a student may pick "Student" on the login form.
+    const asStudent = expectedRole === 'STUDENT' && data.user.is_student;
+    if (expectedRole && data.role !== expectedRole && !asStudent) {
       throw new ApiError(403, 'ROLE_MISMATCH', '', { expectedRole, actualRole: data.role });
     }
     const next = {
@@ -75,7 +77,8 @@ export function AuthProvider({ children }) {
       session,
       user: session?.user ?? null,
       role: session?.role ?? null,
-      isStudent: session?.role === 'STUDENT',
+      // May attend events: students, and organizers SKS has marked as also being students.
+      isStudent: session?.role === 'STUDENT' || Boolean(session?.user?.is_student),
       isOrganizer: session?.role === 'ORGANIZER',
       isAdmin: session?.role === 'ADMIN',
       isLoggedIn: Boolean(session),

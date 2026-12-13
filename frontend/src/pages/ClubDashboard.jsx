@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { clubApi, eventApi, organizerApi } from '../api/services.js';
-import { useAuth } from '../context/AuthContext.jsx';
+import { eventApi, organizerApi } from '../api/services.js';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
@@ -25,14 +24,13 @@ const LIVE_REFRESH_MS = 10000;
  */
 export default function ClubDashboard() {
   useDocumentTitle('Club dashboard');
-  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'past' ? 'past' : 'upcoming';
 
   const [events, setEvents] = useState(null);
-  const [clubName, setClubName] = useState(null);
+  const [clubs, setClubs] = useState([]); // an organizer can belong to several
   const [error, setError] = useState(null);
   const [now, setNow] = useState(() => campusNow());
   const [people, setPeople] = useState(null); // event whose registrations are shown
@@ -54,7 +52,10 @@ export default function ClubDashboard() {
   const load = useCallback(
     async (signal) => {
       try {
-        const data = await eventApi.list({ clubId: user.club_id }, signal);
+        const [mine, all] = await Promise.all([organizerApi.myClubs(signal), eventApi.list({}, signal)]);
+        const ids = new Set(mine.map((c) => c.club_id));
+        const data = all.filter((e) => ids.has(e.club_id));
+        setClubs(mine);
         setEvents(data);
         if (data.some((e) => e.is_cancelled)) {
           const notices = await organizerApi.notifications(signal);
@@ -62,26 +63,18 @@ export default function ClubDashboard() {
         }
         setError(null);
         setNow(campusNow());
-        if (data[0]?.club_name) setClubName(data[0].club_name);
       } catch (err) {
         if (err.name !== 'AbortError') setError(err);
       }
     },
-    [user.club_id],
+    [],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     load(controller.signal);
-    clubApi
-      .list(controller.signal)
-      .then((clubs) => {
-        const match = clubs.find((c) => c.club_id === user.club_id);
-        if (match) setClubName(match.name);
-      })
-      .catch(() => {});
     return () => controller.abort();
-  }, [load, user.club_id]);
+  }, [load]);
 
   // Live participant count (SRS US-13, D3 "View Live Participant Count").
   usePolling(() => load(), LIVE_REFRESH_MS, events !== null);
@@ -126,7 +119,7 @@ export default function ClubDashboard() {
     <div className="shell pt-10 sm:pt-14">
       <header className="animate-rise flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          {clubName && <p className="text-ink-2">{clubName}</p>}
+          {clubs.length > 0 && <p className="text-ink-2">{clubs.map((c) => c.name).join(' · ')}</p>}
           <h1 className="mt-1 text-[2.75rem] leading-none sm:text-6xl">Club dashboard</h1>
           <p className="mt-4 max-w-xl text-lg text-ink-2">
             Publish events, update details and follow attendance live.
@@ -219,6 +212,7 @@ export default function ClubDashboard() {
                 event={event}
                 now={now}
                 reason={reasons[event.event_id]}
+                showClub={clubs.length > 1}
                 onParticipants={() => setPeople(event)}
                 onDelete={() => {
                   setDeleteError(null);
@@ -268,7 +262,7 @@ export default function ClubDashboard() {
   );
 }
 
-function DashboardEventRow({ event, now, reason, onParticipants, onDelete }) {
+function DashboardEventRow({ event, now, showClub, reason, onParticipants, onDelete }) {
   const parts = dateParts(event.date);
   const ended = hasEnded(event, now);
   const live = !ended && !event.is_cancelled && isHappeningNow(event, now);
@@ -299,6 +293,14 @@ function DashboardEventRow({ event, now, reason, onParticipants, onDelete }) {
             ·
           </span>
           <span lang={contentLang(event.location)}>{event.location}</span>
+          {showClub && (
+            <>
+              <span aria-hidden="true" className="text-ink-3">
+                ·
+              </span>
+              <span lang={contentLang(event.club_name)}>{event.club_name}</span>
+            </>
+          )}
           {live && (
             <>
               <span aria-hidden="true" className="text-ink-3">

@@ -98,8 +98,18 @@ class ClubOrganizer(User):
     )
 
     club: Mapped["Club"] = relationship(back_populates="organizers")
+    # `club` is the first one; an organizer can belong to further clubs as well.
+    extra_clubs: Mapped[list["Club"]] = relationship(secondary="organizer_clubs", lazy="selectin")
 
     __mapper_args__ = {"polymorphic_identity": UserRole.ORGANIZER}
+
+    @property
+    def clubs(self) -> list["Club"]:
+        return [self.club, *self.extra_clubs]
+
+    @property
+    def club_ids(self) -> list[int]:
+        return [self.club_id, *(club.club_id for club in self.extra_clubs)]
 
 
 class Admin(User):
@@ -122,6 +132,19 @@ class Club(Base):
     organizers: Mapped[list[ClubOrganizer]] = relationship(back_populates="club")
     events: Mapped[list["Event"]] = relationship(
         back_populates="club", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class OrganizerClub(Base):
+    """Additional club memberships of an organizer."""
+
+    __tablename__ = "organizer_clubs"
+
+    organizer_id: Mapped[int] = mapped_column(
+        ForeignKey("club_organizers.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(
+        ForeignKey("clubs.club_id", ondelete="RESTRICT"), primary_key=True
     )
 
 

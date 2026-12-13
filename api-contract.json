@@ -2,7 +2,7 @@
   "baseUrl": "http://localhost:8000/api",
   "auth": {
     "register": "POST /auth/register -> { full_name, email, password, kvkk_accepted }",
-    "login": "POST /auth/login -> { email, password } => { access_token, role, user }"
+    "login": "POST /auth/login -> { email, password } => { access_token, role, user (user.is_student: may attend events) }"
   },
   "clubs": {
     "list": "GET /clubs -> [{ club_id, name }]"
@@ -24,6 +24,13 @@
   "participants": {
     "list": "GET /events/{event_id}/participants (Organizer of the club, or Admin) -> [{ user_id, full_name, email, registered_at }]"
   },
+  "organizerPrivacy": {
+    "status": "GET /organizers/me/privacy (Organizer JWT) -> { required } (true for an organizer who is also a student and has not accepted the KVKK notice)",
+    "accept": "POST /organizers/me/privacy/accept => 204; until then attend and calendar answer 403 KVKK_REQUIRED"
+  },
+  "organizerClubs": {
+    "list": "GET /organizers/me/clubs (Organizer JWT) -> [{ club_id, name }]; POST /events accepts club_id to choose one (default: the first)"
+  },
   "organizerNotifications": {
     "list": "GET /organizers/me/notifications (Organizer JWT) -> [{ event_id, title, date, reason, cancelled_at, seen }]",
     "seen": "POST /organizers/me/notifications/{event_id}/seen (Organizer JWT) => 204"
@@ -33,8 +40,14 @@
     "events": "GET /admin/events -> [event + { cancellation_reason, cancelled_at }]",
     "cancel": "POST /admin/events/{event_id}/cancel -> { reason (5-500) } => event | 409 ALREADY_CANCELLED | 400 EVENT_ENDED",
     "restore": "DELETE /admin/events/{event_id}/cancel => event",
-    "organizers": "GET /admin/organizers -> [{ user_id, full_name, email, club_id, club_name }]",
-    "createOrganizer": "POST /admin/organizers -> { full_name, email, password, club_name } => 201 | 409 EMAIL_TAKEN",
+    "clubs": "GET /admin/clubs -> [{ club_id, name, organizer_count, event_count }]",
+    "createClub": "POST /admin/clubs -> { name } => 201 | 409 CLUB_EXISTS",
+    "renameClub": "PUT /admin/clubs/{club_id} -> { name } | 409 CLUB_EXISTS",
+    "deleteClub": "DELETE /admin/clubs/{club_id} => 204 | 409 CLUB_IN_USE (only a club with no organizers and no events)",
+    "addToClub": "POST /admin/clubs/{club_id}/organizers -> { user_id } => 204 | 409 ALREADY_IN_CLUB",
+    "removeFromClub": "DELETE /admin/clubs/{club_id}/organizers/{user_id} => 204 | 409 LAST_CLUB (an organizer belongs to at least one club)",
+    "organizers": "GET /admin/organizers -> [{ user_id, full_name, email, clubs: [{ club_id, name }] }]",
+    "createOrganizer": "POST /admin/organizers -> { full_name, email, password, club_name, is_student? } => 201 (is_student: may also attend events; set only here) | 409 EMAIL_TAKEN",
     "resetPassword": "PUT /admin/organizers/{user_id}/password -> { password } => 204",
     "deleteOrganizer": "DELETE /admin/organizers/{user_id} => 204",
     "students": "GET /admin/students -> [{ user_id, full_name, email, registration_count }]",
@@ -61,6 +74,12 @@
   "errors": {
     "body": "{ detail: { code, message } }",
     "codes": {
+      "KVKK_REQUIRED": "403 - accept the privacy notice before attending",
+      "ALREADY_IN_CLUB": "409 - the organizer is already in that club",
+      "LAST_CLUB": "409 - an organizer must stay in at least one club",
+      "CLUB_EXISTS": "409 - a club with that name already exists",
+      "CLUB_IN_USE": "409 - the club still has organizers or events",
+      "CLUB_NOT_FOUND": "404 - no such club",
       "ADMIN_ONLY": "403 - needs an admin account",
       "EVENT_CANCELLED": "400 - SKS cancelled the event",
       "ALREADY_CANCELLED": "409 - the event is already cancelled",

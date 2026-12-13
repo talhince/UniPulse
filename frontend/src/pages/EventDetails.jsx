@@ -26,6 +26,7 @@ import { readJSON, writeJSON } from '../lib/storage.js';
 import { campusNow, formatLongDate, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
+import { useMyClubs } from '../hooks/useMyClubs.js';
 
 const LIVE_REFRESH_MS = 10000;
 
@@ -56,6 +57,7 @@ function Details({ id }) {
   const location = useLocation();
   const { isLoggedIn, isStudent, isOrganizer, isAdmin, user } = useAuth();
   const [showPeople, setShowPeople] = useState(false);
+  const myClubs = useMyClubs();
 
   const [event, setEvent] = useState(null);
   const [loadError, setLoadError] = useState(null);
@@ -229,8 +231,9 @@ function Details({ id }) {
 
   const ended = hasEnded(event, now);
   const live = !ended && isHappeningNow(event, now);
-  const staff = isOrganizer || isAdmin; // they manage events instead of attending them
-  const canManage = isAdmin || (isOrganizer && user.club_id === event.club_id);
+  // Organizers and admins manage events; an organizer who is also a student can attend too.
+  const canAttendHere = isStudent || (!isOrganizer && !isAdmin);
+  const canManage = isAdmin || Boolean(isOrganizer && myClubs?.some((c) => c.club_id === event.club_id));
   const cancelled = event.is_cancelled;
   const checking = isStudent && attending === null;
   const attendProps = {
@@ -337,11 +340,11 @@ function Details({ id }) {
               isFull={event.is_full}
             />
 
-            {staff ? (
+            {(isOrganizer || isAdmin) && (
               <div className="mt-6 grid gap-3">
                 {canManage ? (
                   <>
-                    <button type="button" className="btn btn-primary w-full" onClick={() => setShowPeople(true)}>
+                    <button type="button" className="btn btn-secondary w-full" onClick={() => setShowPeople(true)}>
                       See who registered
                     </button>
                     {(isAdmin || !cancelled) && (
@@ -354,10 +357,12 @@ function Details({ id }) {
                     </Link>
                   </>
                 ) : (
-                  <p className="text-sm text-ink-2">Attending is available on student accounts.</p>
+                  !canAttendHere && <p className="text-sm text-ink-2">Attending is available on student accounts.</p>
                 )}
               </div>
-            ) : cancelled ? null : (
+            )}
+
+            {canAttendHere && !cancelled && (
               <div className="mt-6 grid gap-3">
                 {/* On small screens this button lives in the bar pinned to the bottom. */}
                 <div className="hidden lg:block">
@@ -403,7 +408,7 @@ function Details({ id }) {
         </aside>
       </div>
 
-      {!staff && !cancelled && (
+      {canAttendHere && !cancelled && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
           {attendResult && <p className="mb-2 text-center text-sm text-ink-2" aria-hidden="true">{attendResult.text}</p>}
           <AttendButton {...attendProps} />

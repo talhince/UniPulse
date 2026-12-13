@@ -115,3 +115,84 @@ def test_admin_role_is_added_to_an_existing_database(client):
     with engine.connect() as connection:
         values = connection.scalars(text("SELECT unnest(enum_range(NULL::user_role))::text")).all()
     assert "ADMIN" in values
+
+
+def test_admin_manages_clubs_and_memberships(client, db, organizer, make_event):
+    event = make_event()
+    admin, org = auth(make_admin(db)), auth(organizer)
+    club_id, organizer_id, event_id = organizer.club_id, organizer.user_id, event.event_id
+
+    new = client.post("/api/admin/clubs", headers=admin, json={"name": "  Chess Club "})
+    assert (new.status_code, new.json()["name"]) == (201, "Chess Club")
+    other = new.json()["club_id"]
+    assert code(client.post("/api/admin/clubs", headers=admin, json={"name": "Chess Club"})) == (409, "CLUB_EXISTS")
+    taken = client.put(f"/api/admin/clubs/{other}", headers=admin, json={"name": "Test Club"})
+    assert code(taken) == (409, "CLUB_EXISTS")
+
+    client.put(f"/api/admin/clubs/{club_id}", headers=admin, json={"name": "Renamed"})
+    assert client.get(f"/api/events/{event_id}").json()["club_name"] == "Renamed"
+    assert code(client.delete(f"/api/admin/clubs/{club_id}", headers=admin)) == (409, "CLUB_IN_USE")
+
+    body = {"title": "Chess night", "category": "ACADEMIC", "date": str(event.date), "start_time": "10:00:00",
+            "end_time": "12:00:00", "location": "A", "capacity": 5, "club_id": other}
+    assert code(client.post("/api/events", headers=org, json=body)) == (403, "NOT_CLUB_ORGANIZER")
+
+    # one organizer, two clubs
+    members = f"/api/admin/clubs/{other}/organizers"
+    assert client.post(members, headers=admin, json={"user_id": organizer_id}).status_code == 204
+    again = client.post(members, headers=admin, json={"user_id": organizer_id})
+    assert code(again) == (409, "ALREADY_IN_CLUB")
+    mine = client.get("/api/organizers/me/clubs", headers=org).json()
+    assert [c["club_id"] for c in mine] == [club_id, other]
+    created = client.post("/api/events", headers=org, json=body)
+    assert (created.status_code, created.json()["club_id"]) == (201, other)
+    listed = {c["club_id"]: c for c in client.get("/api/admin/clubs", headers=admin).json()}
+    assert (listed[other]["organizer_count"], listed[other]["event_count"]) == (1, 1)
+
+    # leaving the first club keeps the other; the last one cannot be left
+    assert client.delete(f"/api/admin/clubs/{club_id}/organizers/{organizer_id}", headers=admin).status_code == 204
+    account = client.get("/api/admin/organizers", headers=admin).json()[0]
+    assert [c["club_id"] for c in account["clubs"]] == [other]
+    last = client.delete(f"/api/admin/clubs/{other}/organizers/{organizer_id}", headers=admin)
+    assert code(last) == (409, "LAST_CLUB")
+    assert code(client.put(f"/api/events/{event_id}", headers=org, json=body)) == (403, "NOT_CLUB_ORGANIZER")
+
+    empty = client.post("/api/admin/clubs", headers=admin, json={"name": "Empty"}).json()["club_id"]
+    assert client.delete(f"/api/admin/clubs/{empty}", headers=admin).status_code == 204
+    assert client.delete(f"/api/admin/organizers/{organizer_id}", headers=admin).status_code == 204
+
+
+def test_organizer_who_is_also_a_student(client, db, organizer, make_event):
+    event = make_event()
+    event_id = event.event_id
+    admin, plain = auth(make_admin(db)), auth(organizer)
+    attend = f"/api/events/{event_id}/attend"
+    count = select(Event.participant_count).where(Event.event_id == event_id)
+    assert code(client.post(attend, headers=plain)) == (403, "STUDENT_ONLY")
+
+    new = {"full_name": "S", "email": "s@test.edu", "password": "Student123", "club_name": "Test Club",
+           "is_student": True}
+    organizer_id = client.post("/api/admin/organizers", headers=admin, json=new).json()["user_id"]
+    login = client.post("/api/auth/login", json={"email": "s@test.edu", "password": "Student123"}).json()
+    assert (login["role"], login["user"]["is_student"]) == ("ORGANIZER", True)
+    both = {"Authorization": f"Bearer {login['access_token']}"}
+
+    # nothing is stored about them as a participant before they accept the privacy notice
+    assert code(client.post(attend, headers=both)) == (403, "KVKK_REQUIRED")
+    assert code(client.post(f"/api/events/{event_id}/calendar", headers=both)) == (403, "KVKK_REQUIRED")
+    privacy = "/api/organizers/me/privacy"
+    assert client.get(privacy, headers=both).json() == {"required": True}
+    assert client.get(privacy, headers=plain).json() == {"required": False}
+    assert client.post(f"{privacy}/accept", headers=both).status_code == 204
+    assert client.get(privacy, headers=both).json() == {"required": False}
+
+    assert client.post(attend, headers=both).status_code == 201
+    assert client.post(f"/api/events/{event_id}/calendar", headers=both).status_code == 201
+    assert client.get("/api/students/me/events", headers=both).json()["upcoming"][0]["event_id"] == event_id
+    people = client.get(f"/api/events/{event_id}/participants", headers=both).json()
+    assert [p["user_id"] for p in people] == [organizer_id]
+    assert client.get("/api/admin/students", headers=admin).json() == []  # still listed as organizer
+
+    assert client.delete(f"/api/admin/organizers/{organizer_id}", headers=admin).status_code == 204
+    db.expire_all()
+    assert db.scalar(count) == 0
