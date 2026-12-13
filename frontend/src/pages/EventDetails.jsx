@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
+import { Poster } from '../components/Poster.jsx';
 import { ErrorState, Spinner } from '../components/StateViews.jsx';
 import {
   IconArrowLeft,
@@ -19,6 +20,7 @@ import { categoryLabel, categoryTone } from '../lib/categories.js';
 import { errorMessage } from '../lib/errors.js';
 import { googleCalendarUrl } from '../lib/googleCalendar.js';
 import { contentLang } from '../lib/lang.js';
+import { posterSrc } from '../lib/poster.js';
 import { readJSON, writeJSON } from '../lib/storage.js';
 import { campusNow, formatLongDate, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
@@ -239,6 +241,18 @@ function Details({ id }) {
   return (
     <article className="shell py-6 pb-28 sm:py-12 lg:pb-12">
       <BackLink />
+
+      {event.image_url && (
+        <a
+          href={posterSrc(event)}
+          target="_blank"
+          rel="noreferrer"
+          className="animate-fade mt-3 block overflow-hidden rounded-lg"
+          aria-label={`Open the full poster for ${event.title} in a new tab`}
+        >
+          <Poster src={posterSrc(event)} className="aspect-[4/3] sm:aspect-[21/9]" />
+        </a>
+      )}
 
       <div className="mt-5 grid gap-10 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
         {/* Main column */}

@@ -50,6 +50,12 @@ export const eventApi = {
 
   /** DELETE /events/{event_id} (Organizer JWT) -> 204 */
   remove: (eventId) => request(`/events/${eventId}`, { method: 'DELETE' }),
+
+  /** PUT /events/{event_id}/image (Organizer JWT): raw JPEG/PNG/WEBP */
+  setImage: (eventId, file) => request(`/events/${eventId}/image`, { method: 'PUT', body: file }),
+
+  /** DELETE /events/{event_id}/image (Organizer JWT) */
+  removeImage: (eventId) => request(`/events/${eventId}/image`, { method: 'DELETE' }),
 };
 
 export const registrationApi = {

@@ -345,6 +345,7 @@
     padding: 0.35rem 0.85rem;
     border-radius: 999px;
     border: 1px solid var(--rule);
+    background: var(--paper);
     color: var(--ink-2);
     font-size: 0.9rem;
     font-weight: 500;
@@ -388,6 +389,11 @@
   }
   .cat-academic {
     --dot: var(--cat-academic);
+  }
+
+  /* Card cover for an event without a poster: a wash of its category colour. */
+  .poster-blank {
+    background: color-mix(in oklab, var(--dot) 22%, var(--paper-2));
   }
 
   /* Tabular numbers for counts and times. */
@@ -460,6 +466,7 @@
     font-size: clamp(1.25rem, 5vw, 1.75rem);
     text-transform: none;
     color: var(--ink);
+    background: var(--paper); /* solid, so the particle background doesn't run through empty tiles */
     user-select: none;
   }
   .tile[data-filled='true'] {

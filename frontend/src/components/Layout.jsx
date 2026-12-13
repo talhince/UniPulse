@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
+import { ParticleBackground } from './ParticleBackground.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
 
@@ -170,6 +171,7 @@ export default function Layout() {
       >
         Skip to content
       </a>
+      <ParticleBackground />
       <Header />
       <main id="main" className="flex-1">
         <Outlet />

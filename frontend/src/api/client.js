@@ -53,7 +53,8 @@ function parseValidationErrors(detail) {
  */
 export async function request(path, { method = 'GET', body, auth = true, signal } = {}) {
   const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isFile = body instanceof Blob; // posters are sent as they are
+  if (body !== undefined) headers['Content-Type'] = isFile ? body.type : 'application/json';
 
   const token = auth ? readSession()?.token : null;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -63,7 +64,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal 
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined || isFile ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {

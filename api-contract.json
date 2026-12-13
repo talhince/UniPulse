@@ -8,11 +8,14 @@
     "list": "GET /clubs -> [{ club_id, name }]"
   },
   "events": {
-    "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_id, club_name }]",
+    "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_id, club_name, image_url }] (image_url: null or a path below baseUrl)",
     "detail": "GET /events/{event_id} -> same object as a list item",
     "create": "POST /events (Organizer JWT) -> { title, description, category, date, start_time, end_time, location, capacity }",
     "edit": "PUT /events/{event_id} (Organizer JWT)",
     "delete": "DELETE /events/{event_id} (Organizer JWT)",
+    "image": "GET /events/{event_id}/image -> poster bytes | 404 IMAGE_NOT_FOUND",
+    "setImage": "PUT /events/{event_id}/image (Organizer JWT) -> raw JPEG/PNG/WEBP body, max 2 MB => event | 400 INVALID_IMAGE | 413 IMAGE_TOO_LARGE",
+    "removeImage": "DELETE /events/{event_id}/image (Organizer JWT) => event",
     "attend": "POST /events/{event_id}/attend (Student JWT) => 201 { registration_id, participant_count } | 400 EVENT_FULL, EVENT_ENDED | 409 ALREADY_REGISTERED",
     "cancel": "DELETE /events/{event_id}/attend (Student JWT) => 200 { participant_count } | 404 NOT_REGISTERED | 400 EVENT_ENDED",
     "myEvents": "GET /students/me/events (Student JWT) -> { upcoming: [event], past: [event], cancelled: [{ notice_id, title, date }] } (upcoming: soonest first, past: most recent first)",
@@ -39,6 +42,9 @@
   "errors": {
     "body": "{ detail: { code, message } }",
     "codes": {
+      "IMAGE_NOT_FOUND": "404 - the event has no poster",
+      "INVALID_IMAGE": "400 - not a JPEG, PNG or WEBP file",
+      "IMAGE_TOO_LARGE": "413 - poster larger than 2 MB",
       "EVENT_FULL": "400 - event capacity is reached",
       "EVENT_ENDED": "400 - event is already over",
       "NOT_REGISTERED": "404 - student has no registration to cancel",

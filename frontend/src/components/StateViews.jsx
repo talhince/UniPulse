@@ -30,6 +30,22 @@ export function ListSkeleton({ rows = 4 }) {
   );
 }
 
+export function CardSkeleton({ cards = 3 }) {
+  return (
+    <div aria-hidden="true" className="grid gap-5 md:grid-cols-2">
+      {Array.from({ length: cards }, (_, i) => (
+        <div key={i} className="overflow-hidden rounded-lg border border-rule">
+          <div className="aspect-[2/1] bg-paper-3/80" />
+          <div className="space-y-3 p-4">
+            <div className="h-3.5 w-1/2 rounded bg-paper-3/60" />
+            <div className="h-5 w-2/3 rounded bg-paper-3/80" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function EmptyState({ title, children, action }) {
   return (
     <div className="animate-fade border-y border-rule py-14 text-center">

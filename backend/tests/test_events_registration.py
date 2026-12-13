@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import func, select
 
-from app.models import CalendarEntry, Event, Registration
+from app.models import CalendarEntry, Event, EventImage, Registration
 from app.services.google_calendar_service import GoogleCalendarService
 
 from .conftest import auth
@@ -149,3 +149,35 @@ def test_deleting_an_event_notifies_registered_students(client, organizer, make_
     assert client.delete(url, headers=auth(other)).status_code == 404
     assert client.delete(url, headers=auth(student)).status_code == 204
     assert client.get("/api/students/me/events", headers=auth(student)).json()["cancelled"] == []
+
+
+def test_event_poster(client, db, organizer, make_event, make_student):
+    event = make_event()
+    url = f"/api/events/{event.event_id}/image"
+    jpeg = b"\xff\xd8\xff" + b"0" * 100
+    send = {**auth(organizer), "Content-Type": "image/jpeg"}
+
+    assert client.get(url).json()["detail"]["code"] == "IMAGE_NOT_FOUND"
+    assert client.get(f"/api/events/{event.event_id}").json()["image_url"] is None
+    assert client.put(url, content=jpeg, headers={"Content-Type": "image/jpeg"}).status_code == 401
+    student = {**auth(make_student()), "Content-Type": "image/jpeg"}
+    assert client.put(url, content=jpeg, headers=student).status_code == 403
+    assert client.put(url, content=b"<svg/>", headers=send).json()["detail"]["code"] == "INVALID_IMAGE"
+    too_big = client.put(url, content=jpeg + b"0" * (2 * 1024 * 1024), headers=send)
+    assert (too_big.status_code, too_big.json()["detail"]["code"]) == (413, "IMAGE_TOO_LARGE")
+
+    first = client.put(url, content=jpeg, headers=send).json()["image_url"]
+    served = client.get(f"/api{first}")
+    assert served.content == jpeg and served.headers["content-type"] == "image/jpeg"
+    assert client.get("/api/events").json()[0]["image_url"] == first
+
+    png = b"\x89PNG\r\n\x1a\n" + b"1" * 50
+    second = client.put(url, content=png, headers=send).json()["image_url"]
+    assert second != first and client.get(url).headers["content-type"] == "image/png"
+
+    assert client.delete(url, headers=auth(organizer)).json()["image_url"] is None
+    assert client.get(url).status_code == 404
+
+    client.put(url, content=jpeg, headers=send)
+    assert client.delete(f"/api/events/{event.event_id}", headers=auth(organizer)).status_code == 204
+    assert count(db, EventImage, event_id=event.event_id) == 0
