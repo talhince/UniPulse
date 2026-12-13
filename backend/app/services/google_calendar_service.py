@@ -25,6 +25,9 @@ class GoogleCalendarService:
         if event is None:
             raise api_error(404, "EVENT_NOT_FOUND", "Etkinlik bulunamadı.")
 
+        if event.is_cancelled:
+            raise api_error(400, "EVENT_CANCELLED", "Bu etkinlik iptal edildi.")
+
         entry = db.scalar(
             select(CalendarEntry).where(
                 CalendarEntry.student_id == student.user_id, CalendarEntry.event_id == event_id

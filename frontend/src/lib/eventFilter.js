@@ -39,9 +39,9 @@ export class EventFilter {
   }
 }
 
-/** The main feed shows upcoming events only (SRS US-01), soonest first. */
+/** The main feed shows upcoming events only (SRS US-01), soonest first; cancelled ones are left out. */
 export function upcomingOnly(events, now = campusNow()) {
-  return events.filter((event) => !hasEnded(event, now));
+  return events.filter((event) => !event.is_cancelled && !hasEnded(event, now));
 }
 
 /** Groups an already-sorted list by date: [{ date, events: [...] }]. */

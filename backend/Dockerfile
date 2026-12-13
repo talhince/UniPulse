@@ -4,7 +4,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
-COPY create_organizer.py .
+COPY create_organizer.py create_admin.py ./
 RUN useradd --system app
 USER app
 EXPOSE 8000

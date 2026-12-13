@@ -8,10 +8,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.controllers import (
+    admin_controller,
     auth_controller,
     club_controller,
     event_controller,
     game_controller,
+    organizer_controller,
     registration_controller,
 )
 from app.database import init_db
@@ -42,4 +44,6 @@ api.include_router(event_controller.router)
 api.include_router(registration_controller.router)
 api.include_router(club_controller.router)
 api.include_router(game_controller.router)
+api.include_router(organizer_controller.router)
+api.include_router(admin_controller.router)
 app.include_router(api)

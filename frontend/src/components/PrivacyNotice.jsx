@@ -29,7 +29,8 @@ export function PrivacyNotice({ open, onClose, onAccept }) {
             <p className="font-semibold text-ink">Why</p>
             <p className="mt-1">
               To let you log in, keep your registrations, enforce event capacity and show organizers how many
-              students are attending. Organizers see participant numbers, not your personal details.
+              students are attending. The organizers of a club, and the university’s SKS office, can see the name and email
+              address of students who register for its events.
             </p>
           </div>
           <div>

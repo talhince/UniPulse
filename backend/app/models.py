@@ -31,6 +31,7 @@ from app.database import Base
 class UserRole(str, enum.Enum):
     STUDENT = "STUDENT"
     ORGANIZER = "ORGANIZER"
+    ADMIN = "ADMIN"  # the university's SKS office
 
 
 class EventCategory(str, enum.Enum):
@@ -101,6 +102,12 @@ class ClubOrganizer(User):
     __mapper_args__ = {"polymorphic_identity": UserRole.ORGANIZER}
 
 
+class Admin(User):
+    """SKS staff. Needs no extra columns, so it lives in the users table alone."""
+
+    __mapper_args__ = {"polymorphic_identity": UserRole.ADMIN}
+
+
 # --------------------------------------------------------------------------- clubs & events
 
 
@@ -164,6 +171,14 @@ class Event(Base):
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
 
+    cancellation: Mapped["EventCancellation | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.cancellation is not None
+
     @property
     def is_full(self) -> bool:
         return self.participant_count >= self.capacity
@@ -191,6 +206,32 @@ class EventImage(Base):
     content_type: Mapped[str] = mapped_column(String(20))
     data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EventCancellation(Base):
+    """An event SKS has cancelled. The event stays, so everyone can see what happened."""
+
+    __tablename__ = "event_cancellations"
+
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"), primary_key=True
+    )
+    reason: Mapped[str] = mapped_column(String(500))
+    cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    cancelled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CancellationRead(Base):
+    """An organizer has acknowledged a cancellation notice."""
+
+    __tablename__ = "cancellation_reads"
+
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("event_cancellations.event_id", ondelete="CASCADE"), primary_key=True
+    )
+    organizer_id: Mapped[int] = mapped_column(
+        ForeignKey("club_organizers.user_id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class Registration(Base):

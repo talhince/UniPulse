@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ParticleBackground } from './ParticleBackground.jsx';
+import { OrganizerNotices } from './OrganizerNotices.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
 
 /** Navigation depends on the session state (D3 User Session state machine). */
 function useNavItems() {
-  const { isStudent, isOrganizer, isLoggedIn } = useAuth();
+  const { isStudent, isOrganizer, isAdmin, isLoggedIn } = useAuth();
   const items = [{ to: '/', label: 'Events', end: true }];
   if (isStudent) items.push({ to: '/my-events', label: 'My events' });
   if (isOrganizer) items.push({ to: '/dashboard', label: 'Club dashboard' });
-  if (isLoggedIn) items.push({ to: '/wordle', label: 'Wordle' });
+  if (isAdmin) items.push({ to: '/admin', label: 'Admin panel' });
+  else if (isLoggedIn) items.push({ to: '/wordle', label: 'Wordle' });
   return items;
 }
 
@@ -81,7 +83,7 @@ function Header() {
             <>
               <span className="max-w-48 truncate pl-2 text-sm text-ink-2" title={user?.email}>
                 {user?.full_name}
-                <span className="text-ink-3"> · {role === 'ORGANIZER' ? 'Organizer' : 'Student'}</span>
+                <span className="text-ink-3"> · {{ ORGANIZER: 'Organizer', ADMIN: 'SKS admin' }[role] ?? 'Student'}</span>
               </span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
                 Log out
@@ -163,6 +165,7 @@ function Footer() {
 }
 
 export default function Layout() {
+  const { isOrganizer } = useAuth();
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -172,6 +175,7 @@ export default function Layout() {
         Skip to content
       </a>
       <ParticleBackground />
+      {isOrganizer && <OrganizerNotices />}
       <Header />
       <main id="main" className="flex-1">
         <Outlet />

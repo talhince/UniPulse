@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
+import { ParticipantsDialog } from '../components/ParticipantsDialog.jsx';
 import { Poster } from '../components/Poster.jsx';
 import { ErrorState, Spinner } from '../components/StateViews.jsx';
 import {
@@ -53,7 +54,8 @@ export default function EventDetails() {
 function Details({ id }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isLoggedIn, isStudent, isOrganizer, user } = useAuth();
+  const { isLoggedIn, isStudent, isOrganizer, isAdmin, user } = useAuth();
+  const [showPeople, setShowPeople] = useState(false);
 
   const [event, setEvent] = useState(null);
   const [loadError, setLoadError] = useState(null);
@@ -150,7 +152,7 @@ function Details({ id }) {
   };
 
   // Back from login after pressing "Attend Event": finish what the student started.
-  const canAttend = Boolean(event) && !event.is_full && !hasEnded(event, now);
+  const canAttend = Boolean(event) && !event.is_full && !event.is_cancelled && !hasEnded(event, now);
   useEffect(() => {
     if (!isStudent || attending === null || !event) return;
     if (sessionStorage.getItem(INTENT_KEY) !== String(id)) return;
@@ -227,7 +229,9 @@ function Details({ id }) {
 
   const ended = hasEnded(event, now);
   const live = !ended && isHappeningNow(event, now);
-  const ownClub = isOrganizer && user.club_id === event.club_id;
+  const staff = isOrganizer || isAdmin; // they manage events instead of attending them
+  const canManage = isAdmin || (isOrganizer && user.club_id === event.club_id);
+  const cancelled = event.is_cancelled;
   const checking = isStudent && attending === null;
   const attendProps = {
     ended,
@@ -272,8 +276,13 @@ function Details({ id }) {
 
           <h1 className="mt-3 text-[2.1rem] leading-[1.05] sm:text-[3.4rem]">{event.title}</h1>
 
+          {cancelled && (
+            <Notice tone="error" title="This event was cancelled" className="mt-4">
+              It will not take place, and registration is closed.
+            </Notice>
+          )}
           {ended && <p className="mt-4 font-medium text-ink-2">This event has ended.</p>}
-          {live && (
+          {live && !cancelled && (
             <p className="mt-4 inline-flex items-center gap-2 font-medium text-moss">
               <span className="live-dot" aria-hidden="true" /> Happening now
             </p>
@@ -328,22 +337,27 @@ function Details({ id }) {
               isFull={event.is_full}
             />
 
-            {isOrganizer ? (
+            {staff ? (
               <div className="mt-6 grid gap-3">
-                {ownClub ? (
+                {canManage ? (
                   <>
-                    <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-primary w-full">
-                      Edit event
-                    </Link>
-                    <Link to="/dashboard" className="btn btn-secondary w-full">
-                      Manage in club dashboard
+                    <button type="button" className="btn btn-primary w-full" onClick={() => setShowPeople(true)}>
+                      See who registered
+                    </button>
+                    {(isAdmin || !cancelled) && (
+                      <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary w-full">
+                        Edit event
+                      </Link>
+                    )}
+                    <Link to={isAdmin ? '/admin' : '/dashboard'} className="btn btn-quiet w-full">
+                      {isAdmin ? 'Manage in admin panel' : 'Manage in club dashboard'}
                     </Link>
                   </>
                 ) : (
                   <p className="text-sm text-ink-2">Attending is available on student accounts.</p>
                 )}
               </div>
-            ) : (
+            ) : cancelled ? null : (
               <div className="mt-6 grid gap-3">
                 {/* On small screens this button lives in the bar pinned to the bottom. */}
                 <div className="hidden lg:block">
@@ -389,12 +403,14 @@ function Details({ id }) {
         </aside>
       </div>
 
-      {!isOrganizer && (
+      {!staff && !cancelled && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
           {attendResult && <p className="mb-2 text-center text-sm text-ink-2" aria-hidden="true">{attendResult.text}</p>}
           <AttendButton {...attendProps} />
         </div>
       )}
+
+      <ParticipantsDialog event={showPeople ? event : null} onClose={() => setShowPeople(false)} />
 
       <ConfirmDialog
         open={confirmCancel}
@@ -417,7 +433,13 @@ function Details({ id }) {
 /** Returns to wherever the visitor came from, keeping that page's filters and tab. */
 function BackLink() {
   const from = useLocation().state?.from;
-  const label = from?.startsWith('/my-events') ? 'My events' : from?.startsWith('/dashboard') ? 'Club dashboard' : 'All events';
+  const label = from?.startsWith('/my-events')
+    ? 'My events'
+    : from?.startsWith('/dashboard')
+      ? 'Club dashboard'
+      : from?.startsWith('/admin')
+        ? 'Admin panel'
+        : 'All events';
   return (
     <Link
       to={from || '/'}
