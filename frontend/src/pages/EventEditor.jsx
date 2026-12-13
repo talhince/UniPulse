@@ -5,11 +5,13 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Field } from '../components/Field.jsx';
 import { Notice } from '../components/Notice.jsx';
+import { PosterField } from '../components/PosterField.jsx';
 import { ErrorState, Spinner } from '../components/StateViews.jsx';
 import { IconArrowLeft } from '../components/Icons.jsx';
 import { CATEGORIES } from '../lib/categories.js';
 import { errorMessage, fieldErrors } from '../lib/errors.js';
 import { focusFirstInvalid } from '../lib/focusInvalid.js';
+import { posterSrc } from '../lib/poster.js';
 import { campusNow, normaliseTime, shortTime } from '../lib/time.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
@@ -70,6 +72,10 @@ export default function EventEditor() {
   const [restored, setRestored] = useState(() => !isEdit && !template && Boolean(readDraft(key)));
   const formRef = useRef(null);
   const [confirmChanges, setConfirmChanges] = useState(null); // payload awaiting confirmation
+  // Poster: a newly chosen file, or the wish to remove the current one.
+  const [posterFile, setPosterFile] = useState(null);
+  const [posterRemoved, setPosterRemoved] = useState(false);
+  const [copiedPoster, setCopiedPoster] = useState(() => posterSrc(template));
 
   const [form, setForm] = useState(() => (!isEdit && !template && readDraft(key)) || initial);
   const [loadedEvent, setLoadedEvent] = useState(null);
@@ -206,19 +212,37 @@ export default function EventEditor() {
     await save(payload);
   };
 
+  const savePoster = async (savedId) => {
+    if (posterFile) await eventApi.setImage(savedId, posterFile);
+    else if (posterRemoved && loadedEvent?.image_url) await eventApi.removeImage(savedId);
+    else if (copiedPoster) {
+      // 'reload': the copy cached by <img> was fetched without CORS headers and fetch() would reject it.
+      const response = await fetch(copiedPoster, { cache: 'reload' });
+      if (!response.ok) throw new Error('The original poster could not be read.');
+      await eventApi.setImage(savedId, await response.blob());
+    }
+  };
+
   const save = async (payload) => {
     setConfirmChanges(null);
     setBusy(true);
     try {
       const saved = isEdit ? await eventApi.update(id, payload) : await eventApi.create(payload);
       clearDraft();
+      // The event itself is saved by now, so a poster problem must not look like a failed save.
+      let posterError = null;
+      try {
+        await savePoster(saved.event_id);
+      } catch (err) {
+        posterError = errorMessage(err);
+      }
+      const done = isEdit ? `Saved changes to “${saved.title}”.` : `Published “${saved.title}” on the main feed.`;
       navigate('/dashboard', {
         replace: true,
         state: {
-          notice: {
-            tone: 'success',
-            text: isEdit ? `Saved changes to “${saved.title}”.` : `Published “${saved.title}” on the main feed.`,
-          },
+          notice: posterError
+            ? { tone: 'error', text: `${done} The poster was not updated: ${posterError} Open Edit to try again.` }
+            : { tone: 'success', text: done },
         },
       });
     } catch (err) {
@@ -360,6 +384,20 @@ export default function EventEditor() {
               placeholder="e.g. Engineering Building B-101"
             />
           </Field>
+
+          <PosterField
+            file={posterFile}
+            current={posterRemoved ? null : (posterSrc(loadedEvent) ?? copiedPoster)}
+            onChoose={(file) => {
+              setPosterFile(file);
+              setPosterRemoved(false);
+            }}
+            onRemove={() => {
+              setPosterFile(null);
+              setPosterRemoved(true);
+              setCopiedPoster(null);
+            }}
+          />
 
           <Field label="Description" optional error={errors.description} hint="What should students expect or bring?">
             <textarea

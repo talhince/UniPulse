@@ -148,6 +148,7 @@ class EventOut(BaseModel):
     is_full: bool
     club_id: int
     club_name: str
+    image_url: str | None = None
 
 
 # --------------------------------------------------------------------------- clubs

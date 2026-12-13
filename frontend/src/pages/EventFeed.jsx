@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { clubApi, eventApi, registrationApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { EventRow } from '../components/EventRow.jsx';
-import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews.jsx';
+import { EventCard } from '../components/EventCard.jsx';
+import { EmptyState, ErrorState, CardSkeleton } from '../components/StateViews.jsx';
 import { CATEGORIES, isCategory } from '../lib/categories.js';
-import { EventFilter, groupByDate, upcomingOnly } from '../lib/eventFilter.js';
-import { addDays, campusNow, formatLongDate, relativeDayLabel } from '../lib/time.js';
+import { EventFilter, upcomingOnly } from '../lib/eventFilter.js';
+import { addDays, campusNow, formatLongDate } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
@@ -100,7 +100,6 @@ export default function EventFeed() {
 
   const upcoming = useMemo(() => (events ? upcomingOnly(events, now) : []), [events, now]);
   const visible = useMemo(() => filter.apply(upcoming), [filter, upcoming]);
-  const groups = useMemo(() => groupByDate(visible), [visible]);
 
   return (
     <div className="shell pt-6 sm:pt-14">
@@ -224,7 +223,7 @@ export default function EventFeed() {
           </div>
         ) : events === null ? (
           <div className="mt-8">
-            <ListSkeleton />
+            <CardSkeleton />
           </div>
         ) : visible.length === 0 ? (
           <div className="mt-8">
@@ -251,26 +250,11 @@ export default function EventFeed() {
               {visible.length} {visible.length === 1 ? 'event' : 'events'}
               {filter.isActive ? ' match your filters' : ' coming up'}
             </p>
-            {groups.map((group, index) => (
-              <section
-                key={group.date}
-                aria-labelledby={`day-${group.date}`}
-                className="animate-rise"
-                style={{ animationDelay: `${Math.min(index, 6) * 40}ms` }}
-              >
-                <h2
-                  id={`day-${group.date}`}
-                  className="sticky top-16 z-10 border-b border-rule-strong bg-paper pb-2 pt-6 text-2xl"
-                >
-                  {relativeDayLabel(group.date, now.date)}
-                </h2>
-                <ul className="divide-y divide-rule">
-                  {group.events.map((event) => (
-                    <EventRow key={event.event_id} event={event} now={now} going={goingIds.has(event.event_id)} />
-                  ))}
-                </ul>
-              </section>
-            ))}
+            <ul className="animate-rise grid gap-5 md:grid-cols-2">
+              {visible.map((event) => (
+                <EventCard key={event.event_id} event={event} now={now} going={goingIds.has(event.event_id)} />
+              ))}
+            </ul>
           </>
         )}
       </section>

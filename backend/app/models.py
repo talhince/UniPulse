@@ -15,6 +15,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     Time,
@@ -155,6 +156,10 @@ class Event(Base):
     registrations: Mapped[list["Registration"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
+    # Poster metadata is loaded with the event; the bytes themselves are deferred.
+    image: Mapped["EventImage | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
     calendar_entries: Mapped[list["CalendarEntry"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
@@ -166,6 +171,26 @@ class Event(Base):
     @property
     def club_name(self) -> str:
         return self.club.name
+
+    @property
+    def image_url(self) -> str | None:
+        """Path below the API base URL; the version changes whenever the poster is replaced."""
+        if self.image is None:
+            return None
+        return f"/events/{self.event_id}/image?v={int(self.image.updated_at.timestamp() * 1000)}"
+
+
+class EventImage(Base):
+    """Event poster. Kept in the database so deployment needs no extra file volume."""
+
+    __tablename__ = "event_images"
+
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"), primary_key=True
+    )
+    content_type: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Registration(Base):

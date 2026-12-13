@@ -11,6 +11,8 @@ const MESSAGES = {
   NOT_REGISTERED: 'You’re not registered for this event.',
   ALREADY_REGISTERED: 'You are already registered for this event.',
   INVALID_GUESS: 'Your guess needs exactly five letters.',
+  INVALID_IMAGE: 'The poster must be a JPG, PNG or WEBP image.',
+  IMAGE_TOO_LARGE: 'The poster is too large (2 MB at most).',
   NOT_IN_WORD_LIST: 'Not in the word list. Try a real English word.',
   GAME_OVER: 'Today’s game is finished. A new word arrives tomorrow.',
   STUDENT_ONLY: 'This action is only available to student accounts.',

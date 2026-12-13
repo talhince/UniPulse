@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { registrationApi } from '../api/services.js';
-import { EventRow } from '../components/EventRow.jsx';
+import { EventCard } from '../components/EventCard.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { Tabs } from '../components/Tabs.jsx';
-import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews.jsx';
+import { EmptyState, ErrorState, CardSkeleton } from '../components/StateViews.jsx';
 import { campusNow, formatShortDate } from '../lib/time.js';
 import { contentLang } from '../lib/lang.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
@@ -88,7 +88,7 @@ export default function MyEvents() {
           </div>
         ) : !data ? (
           <div className="mt-8">
-            <ListSkeleton rows={3} />
+            <CardSkeleton />
           </div>
         ) : list.length === 0 ? (
           <div className="mt-8">
@@ -108,9 +108,9 @@ export default function MyEvents() {
             )}
           </div>
         ) : (
-          <ul className="animate-fade divide-y divide-rule border-b border-rule">
+          <ul className="animate-fade mt-6 grid gap-5 md:grid-cols-2">
             {list.map((event) => (
-              <EventRow key={event.event_id} event={event} showDate now={now} going heading="h2" />
+              <EventCard key={event.event_id} event={event} now={now} going />
             ))}
           </ul>
         )}
