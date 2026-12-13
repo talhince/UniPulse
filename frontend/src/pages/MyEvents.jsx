@@ -52,6 +52,19 @@ export default function MyEvents() {
         <p className="mt-4 max-w-xl text-lg text-ink-2">The events you’ve registered for, soonest first.</p>
       </header>
 
+      {data?.upcoming.some((e) => e.is_cancelled) && (
+        <div className="mt-8 space-y-2">
+          {data.upcoming
+            .filter((e) => e.is_cancelled)
+            .map((event) => (
+              <Notice key={event.event_id} tone="error" title="An event you registered for was cancelled">
+                “<span lang={contentLang(event.title)}>{event.title}</span>” ({formatShortDate(event.date)}) will not
+                take place.
+              </Notice>
+            ))}
+        </div>
+      )}
+
       {cancelled.length > 0 && (
         <div className="mt-8 space-y-2">
           {cancelled.map((event) => (

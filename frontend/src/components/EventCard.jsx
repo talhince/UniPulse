@@ -59,6 +59,7 @@ export function EventCard({ event, now, going = false }) {
 }
 
 function Availability({ event, ended, live, going }) {
+  if (event.is_cancelled) return <span className="font-semibold text-danger">Cancelled</span>;
   if (ended) return <span className="text-ink-2">{going ? 'You went' : 'Ended'}</span>;
   if (going) {
     return (

@@ -21,6 +21,14 @@ from app.security import validate_password_strength
 # bcrypt only uses the first 72 bytes of a password.
 MAX_PASSWORD_BYTES = 72
 
+def check_password_rules(value: str) -> str:
+    if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError("Şifre en fazla 72 bayt olabilir.")
+    if not validate_password_strength(value):
+        raise ValueError("Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam içermelidir.")
+    return value
+
+
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -48,11 +56,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def check_password(cls, value: str) -> str:
-        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError("Şifre en fazla 72 bayt olabilir.")
-        if not validate_password_strength(value):
-            raise ValueError("Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam içermelidir.")
-        return value
+        return check_password_rules(value)
 
     @field_validator("kvkk_accepted")
     @classmethod
@@ -149,6 +153,7 @@ class EventOut(BaseModel):
     club_id: int
     club_name: str
     image_url: str | None = None
+    is_cancelled: bool = False
 
 
 # --------------------------------------------------------------------------- clubs
@@ -239,3 +244,61 @@ class WordleStatsResponse(BaseModel):
     win_rate: float  # percentage, 0-100
     streak: int
     top3: list[LeaderboardEntry]
+
+
+# --------------------------------------------------------------------------- participants & admin
+
+
+class ParticipantOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    registered_at: dt.datetime
+
+
+class OrganizerNotificationOut(BaseModel):
+    event_id: int
+    title: str
+    date: dt.date
+    reason: str
+    cancelled_at: dt.datetime
+    seen: bool
+
+
+class CancelEventRequest(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
+
+
+class AdminEventOut(EventOut):
+    cancellation_reason: str | None
+    cancelled_at: dt.datetime | None
+
+
+class PasswordReset(BaseModel):
+    password: str
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        return check_password_rules(value)
+
+
+class OrganizerCreate(PasswordReset):
+    full_name: Name
+    email: EmailStr
+    club_name: Name
+
+
+class OrganizerAccountOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    club_id: int
+    club_name: str
+
+
+class StudentAccountOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    registration_count: int

@@ -61,7 +61,8 @@ export default function EventEditor() {
   const isEdit = Boolean(eventId);
   const id = isEdit ? Number(eventId) : null;
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
+  const home = isAdmin ? '/admin' : '/dashboard';
 
   useDocumentTitle(isEdit ? 'Edit event' : 'Create event');
 
@@ -98,7 +99,7 @@ export default function EventEditor() {
     eventApi
       .get(id, controller.signal)
       .then((ev) => {
-        if (ev.club_id !== user.club_id) {
+        if (!isAdmin && ev.club_id !== user.club_id) {
           setLoadError({ code: 'NOT_CLUB_ORGANIZER' });
           return;
         }
@@ -112,7 +113,7 @@ export default function EventEditor() {
       })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [id, isEdit, user.club_id, user.user_id]);
+  }, [id, isEdit, isAdmin, user.club_id, user.user_id]);
 
   // Keep a duplicated event as the draft, so a reload does not lose it.
   useEffect(() => {
@@ -237,7 +238,7 @@ export default function EventEditor() {
         posterError = errorMessage(err);
       }
       const done = isEdit ? `Saved changes to “${saved.title}”.` : `Published “${saved.title}” on the main feed.`;
-      navigate('/dashboard', {
+      navigate(home, {
         replace: true,
         state: {
           notice: posterError
@@ -259,7 +260,7 @@ export default function EventEditor() {
   if (loading) {
     return (
       <div className="shell py-12">
-        <BackToDashboard />
+        <BackToDashboard to={home} />
         <div className="mt-16">
           <Spinner label="Loading event" />
         </div>
@@ -270,7 +271,7 @@ export default function EventEditor() {
   if (loadError) {
     return (
       <div className="shell py-12">
-        <BackToDashboard />
+        <BackToDashboard to={home} />
         <div className="mt-8">
           <ErrorState heading="h1" error={loadError} title="Can’t edit this event" />
         </div>
@@ -280,7 +281,7 @@ export default function EventEditor() {
 
   return (
     <div className="shell py-10 sm:py-12">
-      <BackToDashboard />
+      <BackToDashboard to={home} />
 
       <div className="mt-8 max-w-2xl">
         <h1 className="text-[2.4rem] leading-none sm:text-5xl">{isEdit ? 'Edit event' : 'Create event'}</h1>
@@ -411,7 +412,7 @@ export default function EventEditor() {
           {formError && <Notice tone="error">{formError}</Notice>}
 
           <div className="flex flex-col-reverse gap-3 border-t border-rule pt-6 sm:flex-row sm:justify-end">
-            <Link to="/dashboard" className="btn btn-secondary" onClick={clearDraft}>
+            <Link to={home} className="btn btn-secondary" onClick={clearDraft}>
               Cancel
             </Link>
             <button type="submit" className="btn btn-primary" disabled={busy}>
@@ -445,10 +446,10 @@ export default function EventEditor() {
   );
 }
 
-function BackToDashboard() {
+function BackToDashboard({ to }) {
   return (
-    <Link to="/dashboard" className="inline-flex items-center gap-2 text-[0.95rem] text-ink-2 transition-colors hover:text-ink">
-      <IconArrowLeft width={16} height={16} /> Club dashboard
+    <Link to={to} className="inline-flex items-center gap-2 text-[0.95rem] text-ink-2 transition-colors hover:text-ink">
+      <IconArrowLeft width={16} height={16} /> {to === '/admin' ? 'Admin panel' : 'Club dashboard'}
     </Link>
   );
 }

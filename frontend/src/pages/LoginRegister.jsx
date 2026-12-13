@@ -43,7 +43,8 @@ export default function LoginRegister() {
   };
 
   // Already logged in: go where the user was heading.
-  if (isLoggedIn) return <Navigate to={next || (role === 'ORGANIZER' ? '/dashboard' : '/')} replace />;
+  const home = { ORGANIZER: '/dashboard', ADMIN: '/admin' }[role] ?? '/';
+  if (isLoggedIn) return <Navigate to={next || home} replace />;
 
   return (
     <div className="shell grid gap-12 py-12 md:grid-cols-[1fr_minmax(0,27rem)] md:gap-16 md:py-20 lg:gap-24">
@@ -146,7 +147,17 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
       // D3: students "see the event feed"; organizers open their club dashboard.
       navigate(next || (session.role === 'ORGANIZER' ? '/dashboard' : '/'), { replace: true });
     } catch (error) {
-      if (error.code === 'ROLE_MISMATCH') {
+      if (error.code === 'ROLE_MISMATCH' && error.fields.actualRole === 'ADMIN') {
+        setFormError(
+          <>
+            This is an admin account.{' '}
+            <Link to="/admin" className="link">
+              Use the admin sign-in page
+            </Link>
+            .
+          </>,
+        );
+      } else if (error.code === 'ROLE_MISMATCH') {
         const actual = error.fields.actualRole === 'ORGANIZER' ? 'ORGANIZER' : 'STUDENT';
         setSuggestedRole(actual);
         setFormError(actual === 'ORGANIZER' ? 'This is an organizer account.' : 'This is a student account.');

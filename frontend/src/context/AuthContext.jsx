@@ -77,6 +77,7 @@ export function AuthProvider({ children }) {
       role: session?.role ?? null,
       isStudent: session?.role === 'STUDENT',
       isOrganizer: session?.role === 'ORGANIZER',
+      isAdmin: session?.role === 'ADMIN',
       isLoggedIn: Boolean(session),
       endedReason,
       clearEndedReason: () => setEndedReason(null),

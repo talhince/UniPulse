@@ -54,6 +54,9 @@ export const eventApi = {
   /** PUT /events/{event_id}/image (Organizer JWT): raw JPEG/PNG/WEBP */
   setImage: (eventId, file) => request(`/events/${eventId}/image`, { method: 'PUT', body: file }),
 
+  /** GET /events/{event_id}/participants (club Organizer or Admin) */
+  participants: (eventId, signal) => request(`/events/${eventId}/participants`, { signal }),
+
   /** DELETE /events/{event_id}/image (Organizer JWT) */
   removeImage: (eventId) => request(`/events/${eventId}/image`, { method: 'DELETE' }),
 };
@@ -70,6 +73,26 @@ export const registrationApi = {
 
   /** GET /students/me/events (Student JWT) -> { upcoming, past, cancelled } */
   myEvents: (signal) => request('/students/me/events', { signal }),
+};
+
+/** Cancellations of the organizer's club events by SKS. */
+export const organizerApi = {
+  notifications: (signal) => request('/organizers/me/notifications', { signal }),
+  markSeen: (eventId) => request(`/organizers/me/notifications/${eventId}/seen`, { method: 'POST' }),
+};
+
+/** SKS admin only. */
+export const adminApi = {
+  events: (signal) => request('/admin/events', { signal }),
+  cancel: (eventId, reason) => request(`/admin/events/${eventId}/cancel`, { method: 'POST', body: { reason } }),
+  restore: (eventId) => request(`/admin/events/${eventId}/cancel`, { method: 'DELETE' }),
+  organizers: (signal) => request('/admin/organizers', { signal }),
+  createOrganizer: (body) => request('/admin/organizers', { method: 'POST', body }),
+  resetPassword: (userId, password) =>
+    request(`/admin/organizers/${userId}/password`, { method: 'PUT', body: { password } }),
+  deleteOrganizer: (userId) => request(`/admin/organizers/${userId}`, { method: 'DELETE' }),
+  students: (signal) => request('/admin/students', { signal }),
+  deleteStudent: (userId) => request(`/admin/students/${userId}`, { method: 'DELETE' }),
 };
 
 export const calendarApi = {

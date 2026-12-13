@@ -37,6 +37,8 @@ class RegistrationService:
         )
         if already is not None:
             raise api_error(409, "ALREADY_REGISTERED", "Bu etkinliğe zaten kayıtlısınız.")
+        if event.is_cancelled:
+            raise api_error(400, "EVENT_CANCELLED", "Bu etkinlik iptal edildi.")
         if has_ended(event, now_local()):
             raise api_error(400, "EVENT_ENDED", "Sona ermiş bir etkinliğe kayıt olunamaz.")
         if event.is_full:

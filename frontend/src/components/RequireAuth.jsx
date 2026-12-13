@@ -15,7 +15,7 @@ export function RequireAuth({ role, children }) {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
 
-  if (role && currentRole !== role) {
+  if (role && ![role].flat().includes(currentRole)) {
     const forStudents = role === 'STUDENT';
     return (
       <section className="shell py-20">

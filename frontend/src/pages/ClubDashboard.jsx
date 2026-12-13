@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { clubApi, eventApi } from '../api/services.js';
+import { clubApi, eventApi, organizerApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
+import { ParticipantsDialog } from '../components/ParticipantsDialog.jsx';
 import { Tabs } from '../components/Tabs.jsx';
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews.jsx';
 import { IconPlus } from '../components/Icons.jsx';
@@ -34,6 +35,8 @@ export default function ClubDashboard() {
   const [clubName, setClubName] = useState(null);
   const [error, setError] = useState(null);
   const [now, setNow] = useState(() => campusNow());
+  const [people, setPeople] = useState(null); // event whose registrations are shown
+  const [reasons, setReasons] = useState({}); // event_id -> why SKS cancelled it
 
   // Flash notice passed from EventEditor after creating or updating an event.
   const [flash, setFlash] = useState(() => location.state?.notice ?? null);
@@ -53,6 +56,10 @@ export default function ClubDashboard() {
       try {
         const data = await eventApi.list({ clubId: user.club_id }, signal);
         setEvents(data);
+        if (data.some((e) => e.is_cancelled)) {
+          const notices = await organizerApi.notifications(signal);
+          setReasons(Object.fromEntries(notices.map((n) => [n.event_id, n.reason])));
+        }
         setError(null);
         setNow(campusNow());
         if (data[0]?.club_name) setClubName(data[0].club_name);
@@ -111,7 +118,7 @@ export default function ClubDashboard() {
   };
 
   const totalUpcomingParticipants = useMemo(
-    () => upcoming.reduce((sum, ev) => sum + ev.participant_count, 0),
+    () => upcoming.reduce((sum, ev) => sum + (ev.is_cancelled ? 0 : ev.participant_count), 0),
     [upcoming],
   );
 
@@ -211,6 +218,8 @@ export default function ClubDashboard() {
                 key={event.event_id}
                 event={event}
                 now={now}
+                reason={reasons[event.event_id]}
+                onParticipants={() => setPeople(event)}
                 onDelete={() => {
                   setDeleteError(null);
                   setDeleteTarget(event);
@@ -220,6 +229,8 @@ export default function ClubDashboard() {
           </ul>
         )}
       </section>
+
+      <ParticipantsDialog event={people} onClose={() => setPeople(null)} />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -257,10 +268,10 @@ export default function ClubDashboard() {
   );
 }
 
-function DashboardEventRow({ event, now, onDelete }) {
+function DashboardEventRow({ event, now, reason, onParticipants, onDelete }) {
   const parts = dateParts(event.date);
   const ended = hasEnded(event, now);
-  const live = !ended && isHappeningNow(event, now);
+  const live = !ended && !event.is_cancelled && isHappeningNow(event, now);
 
   return (
     <li className="grid gap-6 py-6 md:grid-cols-[7.5rem_minmax(0,1fr)_14rem_auto] md:items-center md:gap-8">
@@ -299,6 +310,12 @@ function DashboardEventRow({ event, now, onDelete }) {
             </>
           )}
         </p>
+        {event.is_cancelled && (
+          <p className="mt-2 text-sm">
+            <span className="font-semibold text-danger">Cancelled by SKS.</span>{' '}
+            {reason && <span lang={contentLang(reason)}>{reason}</span>}
+          </p>
+        )}
       </div>
 
       {/* Live participant count */}
@@ -311,9 +328,14 @@ function DashboardEventRow({ event, now, onDelete }) {
 
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
-        <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary btn-sm">
-          Edit
-        </Link>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onParticipants}>
+          Participants
+        </button>
+        {!event.is_cancelled && (
+          <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary btn-sm">
+            Edit
+          </Link>
+        )}
         <Link to="/dashboard/new" state={{ template: event }} className="btn btn-quiet btn-sm">
           Duplicate
         </Link>

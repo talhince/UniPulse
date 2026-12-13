@@ -9,9 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.clock import now_local
-from app.dependencies import CurrentOrganizer, DbSession
+from app.dependencies import CurrentManager, CurrentOrganizer, DbSession
 from app.errors import api_error
 from app.models import (
+    Admin,
     CalendarEntry,
     CancellationNotice,
     ClubOrganizer,
@@ -19,8 +20,10 @@ from app.models import (
     EventCategory,
     EventImage,
     Registration,
+    Student,
+    User,
 )
-from app.schemas import EventOut, EventWrite
+from app.schemas import EventOut, EventWrite, ParticipantOut
 from app.services.google_calendar_service import GoogleCalendarService
 from app.services.registration_service import has_ended
 
@@ -73,9 +76,21 @@ class EventController:
         self.db.commit()
         return event
 
-    def update_event(self, event_id: int, data: EventWrite, organizer: ClubOrganizer) -> Event:
+    def participants(self, event_id: int, manager: User) -> list[ParticipantOut]:
+        self._check_owner(self.get_event(event_id), manager)
+        rows = self.db.execute(
+            select(Student.user_id, Student.full_name, Student.email, Registration.registered_at)
+            .join(Registration, Registration.student_id == Student.user_id)
+            .where(Registration.event_id == event_id)
+            .order_by(Registration.registered_at, Registration.registration_id)
+        )
+        return [ParticipantOut(**row._mapping) for row in rows]
+
+    def update_event(self, event_id: int, data: EventWrite, organizer: User) -> Event:
         # The row lock keeps participant_count stable against concurrent "attend" requests.
         event = self._lock_owned_event(event_id, organizer)
+        if event.is_cancelled and not isinstance(organizer, Admin):
+            raise api_error(400, "EVENT_CANCELLED", "İptal edilmiş bir etkinlik düzenlenemez.")
         if data.capacity < event.participant_count:
             raise api_error(
                 400,
@@ -87,7 +102,7 @@ class EventController:
         self.db.commit()
         return event
 
-    def delete_event(self, event_id: int, organizer: ClubOrganizer) -> None:
+    def delete_event(self, event_id: int, organizer: User) -> None:
         event = self._lock_owned_event(event_id, organizer)
         google_event_ids = list(
             self.db.scalars(
@@ -117,7 +132,7 @@ class EventController:
             raise api_error(404, "IMAGE_NOT_FOUND", "Bu etkinliğin afişi yok.")
         return row.data, row.content_type
 
-    def set_image(self, event_id: int, data: bytes, organizer: ClubOrganizer) -> Event:
+    def set_image(self, event_id: int, data: bytes, organizer: User) -> Event:
         if len(data) > MAX_IMAGE_BYTES:
             raise api_error(413, "IMAGE_TOO_LARGE", "Afiş en fazla 2 MB olabilir.")
         content_type = _image_type(data)
@@ -132,22 +147,26 @@ class EventController:
         self.db.commit()
         return event
 
-    def remove_image(self, event_id: int, organizer: ClubOrganizer) -> Event:
+    def remove_image(self, event_id: int, organizer: User) -> Event:
         event = self._lock_owned_event(event_id, organizer)
         event.image = None  # delete-orphan removes the row
         self.db.commit()
         return event
 
-    def _lock_owned_event(self, event_id: int, organizer: ClubOrganizer) -> Event:
-        """SELECT ... FOR UPDATE, then allow only organizers of the event's club."""
+    def _lock_owned_event(self, event_id: int, organizer: User) -> Event:
+        """SELECT ... FOR UPDATE, then allow only the club's organizers (or an admin)."""
         event = self.db.scalar(select(Event).where(Event.event_id == event_id).with_for_update())
         if event is None:
             raise self._not_found()
-        if event.club_id != organizer.club_id:
+        self._check_owner(event, organizer)
+        return event
+
+    @staticmethod
+    def _check_owner(event: Event, manager: User) -> None:
+        if not isinstance(manager, Admin) and event.club_id != manager.club_id:
             raise api_error(
                 403, "NOT_CLUB_ORGANIZER", "Yalnızca kendi kulübünüzün etkinliklerini yönetebilirsiniz."
             )
-        return event
 
     @staticmethod
     def _not_found():
@@ -183,12 +202,12 @@ def create_event(data: EventWrite, organizer: CurrentOrganizer, db: DbSession):
 
 
 @router.put("/{event_id}", response_model=EventOut, summary="Etkinlik düzenle (kulübün organizatörü)")
-def update_event(event_id: int, data: EventWrite, organizer: CurrentOrganizer, db: DbSession):
+def update_event(event_id: int, data: EventWrite, organizer: CurrentManager, db: DbSession):
     return EventController(db).update_event(event_id, data, organizer)
 
 
 @router.delete("/{event_id}", status_code=204, summary="Etkinlik sil (kulübün organizatörü)")
-def delete_event(event_id: int, organizer: CurrentOrganizer, db: DbSession):
+def delete_event(event_id: int, organizer: CurrentManager, db: DbSession):
     EventController(db).delete_event(event_id, organizer)
     return Response(status_code=204)
 
@@ -208,12 +227,21 @@ def get_image(event_id: int, db: DbSession):
 def set_image(
     event_id: int,
     data: Annotated[bytes, Body(media_type="image/jpeg")],
-    organizer: CurrentOrganizer,
+    organizer: CurrentManager,
     db: DbSession,
 ):
     return EventController(db).set_image(event_id, data, organizer)
 
 
 @router.delete("/{event_id}/image", response_model=EventOut, summary="Afişi kaldır (kulübün organizatörü)")
-def remove_image(event_id: int, organizer: CurrentOrganizer, db: DbSession):
+def remove_image(event_id: int, organizer: CurrentManager, db: DbSession):
     return EventController(db).remove_image(event_id, organizer)
+
+
+@router.get(
+    "/{event_id}/participants",
+    response_model=list[ParticipantOut],
+    summary="Kayıt yapanlar (kulübün organizatörü veya admin)",
+)
+def participants(event_id: int, manager: CurrentManager, db: DbSession):
+    return EventController(db).participants(event_id, manager)
