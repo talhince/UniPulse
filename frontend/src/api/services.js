@@ -56,7 +56,13 @@ export const registrationApi = {
   /** POST /events/{event_id}/attend (Student JWT) -> { registration_id, participant_count } */
   attend: (eventId) => request(`/events/${eventId}/attend`, { method: 'POST' }),
 
-  /** GET /students/me/events (Student JWT) -> { upcoming: [...], past: [...] } */
+  /** DELETE /events/{event_id}/attend (Student JWT) -> { participant_count } */
+  cancel: (eventId) => request(`/events/${eventId}/attend`, { method: 'DELETE' }),
+
+  /** DELETE /students/me/notices/{notice_id} (Student JWT) -> 204 */
+  dismissNotice: (noticeId) => request(`/students/me/notices/${noticeId}`, { method: 'DELETE' }),
+
+  /** GET /students/me/events (Student JWT) -> { upcoming, past, cancelled } */
   myEvents: (signal) => request('/students/me/events', { signal }),
 };
 
@@ -68,6 +74,9 @@ export const calendarApi = {
 export const wordleApi = {
   /** POST /wordle/guess (JWT) -> { result, status, attempts } */
   guess: (guess) => request('/wordle/guess', { method: 'POST', body: { guess } }),
+
+  /** GET /wordle/today (JWT) -> { guesses: [{ guess, result }], status, attempts } */
+  today: (signal) => request('/wordle/today', { signal }),
 
   /** GET /wordle/stats (JWT) -> { played, win_rate, streak, top3 } */
   stats: (signal) => request('/wordle/stats', { signal }),

@@ -1,59 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { registrationApi } from '../api/services.js';
-import { useAuth } from '../context/AuthContext.jsx';
 import { EventRow } from '../components/EventRow.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { Tabs } from '../components/Tabs.jsx';
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews.jsx';
-import { readJSON, writeJSON } from '../lib/storage.js';
 import { campusNow, formatShortDate } from '../lib/time.js';
+import { contentLang } from '../lib/lang.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
-
-/**
- * Remembers the student's upcoming registrations between visits. If one disappears
- * without having ended, the organizer deleted the event (D3 attendance state
- * "Removed: remove from My Events, show cancellation notice").
- */
-const snapshotKey = (userId) => `my-events:${userId}`;
-
-function findCancelled(userId, upcoming, past) {
-  const previous = readJSON(snapshotKey(userId), []);
-  const stillListed = new Set([...upcoming, ...past].map((e) => e.event_id));
-  const cancelled = previous.filter((e) => !stillListed.has(e.event_id));
-  writeJSON(
-    snapshotKey(userId),
-    upcoming.map(({ event_id, title, date }) => ({ event_id, title, date })),
-  );
-  return cancelled;
-}
 
 /** My Events with Upcoming & Past tabs (CLAUDE.md, D3 "View my events"). */
 export default function MyEvents() {
   useDocumentTitle('My events');
-  const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'past' ? 'past' : 'upcoming';
 
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [cancelled, setCancelled] = useState([]);
   const [now, setNow] = useState(() => campusNow());
 
-  const load = useCallback(
-    async (signal) => {
-      setError(null);
-      try {
-        const result = await registrationApi.myEvents(signal);
-        setData(result);
-        setNow(campusNow());
-        setCancelled(findCancelled(user.user_id, result.upcoming, result.past));
-      } catch (err) {
-        if (err.name !== 'AbortError') setError(err);
-      }
-    },
-    [user.user_id],
-  );
+  const load = useCallback(async (signal) => {
+    setError(null);
+    try {
+      const result = await registrationApi.myEvents(signal);
+      setData(result);
+      setNow(campusNow());
+    } catch (err) {
+      if (err.name !== 'AbortError') setError(err);
+    }
+  }, []);
+
+  const dismiss = (noticeId) => {
+    setData((d) => ({ ...d, cancelled: d.cancelled.filter((n) => n.notice_id !== noticeId) }));
+    // If this fails the notice simply comes back on the next visit.
+    registrationApi.dismissNotice(noticeId).catch(() => {});
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -62,6 +43,7 @@ export default function MyEvents() {
   }, [load]);
 
   const list = data ? data[tab] : [];
+  const cancelled = data?.cancelled ?? [];
 
   return (
     <div className="shell pt-10 sm:pt-14">
@@ -74,12 +56,12 @@ export default function MyEvents() {
         <div className="mt-8 space-y-2">
           {cancelled.map((event) => (
             <Notice
-              key={event.event_id}
+              key={event.notice_id}
               tone="info"
               title="An event was cancelled"
-              onDismiss={() => setCancelled((list) => list.filter((e) => e.event_id !== event.event_id))}
+              onDismiss={() => dismiss(event.notice_id)}
             >
-              “{event.title}” ({formatShortDate(event.date)}) was removed by its organizer, so it’s no longer in your
+              “<span lang={contentLang(event.title)}>{event.title}</span>” ({formatShortDate(event.date)}) was removed by its organizer, so it’s no longer in your
               list.
             </Notice>
           ))}
@@ -128,7 +110,7 @@ export default function MyEvents() {
         ) : (
           <ul className="animate-fade divide-y divide-rule border-b border-rule">
             {list.map((event) => (
-              <EventRow key={event.event_id} event={event} showDate now={now} />
+              <EventRow key={event.event_id} event={event} showDate now={now} going heading="h2" />
             ))}
           </ul>
         )}

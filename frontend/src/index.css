@@ -43,7 +43,7 @@
   --paper-3: oklch(91.5% 0.017 76);
   --ink: oklch(24.5% 0.02 58);
   --ink-2: oklch(43% 0.02 60);
-  --ink-3: oklch(56% 0.018 62);
+  --ink-3: oklch(51% 0.018 62);
   --rule: oklch(88% 0.015 74);
   --rule-strong: oklch(78% 0.018 70);
   --accent: oklch(50% 0.118 38);
@@ -65,7 +65,7 @@
 
   --tile-correct: var(--moss);
   --tile-present: var(--ochre);
-  --tile-absent: oklch(62% 0.014 65);
+  --tile-absent: oklch(50% 0.014 65);
 
   color-scheme: light;
 }
@@ -77,7 +77,7 @@
   --paper-3: oklch(27.5% 0.016 62);
   --ink: oklch(92.5% 0.012 80);
   --ink-2: oklch(76% 0.014 76);
-  --ink-3: oklch(62% 0.014 70);
+  --ink-3: oklch(67% 0.014 70);
   --rule: oklch(31% 0.014 62);
   --rule-strong: oklch(40% 0.016 64);
   --accent: oklch(73% 0.11 46);
@@ -160,10 +160,6 @@
   input[type='time']::-webkit-calendar-picker-indicator {
     opacity: 0.6;
     cursor: pointer;
-  }
-  [data-theme='dark'] input[type='date']::-webkit-calendar-picker-indicator,
-  [data-theme='dark'] input[type='time']::-webkit-calendar-picker-indicator {
-    filter: invert(0.85);
   }
 }
 
@@ -282,7 +278,8 @@
     min-height: 2.75rem;
     padding: 0.6rem 0.8rem;
     border-radius: 6px;
-    border: 1px solid var(--rule-strong);
+    /* 3:1 against the page, so the field is visible without relying on the label. */
+    border: 1px solid color-mix(in oklch, var(--ink-3) 85%, var(--paper));
     background: var(--paper);
     color: var(--ink);
     transition: border-color 160ms var(--ease-out-quart), box-shadow 160ms var(--ease-out-quart);
@@ -616,5 +613,47 @@
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+}
+
+
+/* ---------------------------------------------------------------- Wordle shape cues
+   Results must not rely on colour alone: a bar marks "right spot", a ring "wrong spot". */
+.tile[data-state],
+.key[data-state] {
+  position: relative;
+}
+.tile[data-state='CORRECT']::after,
+.key[data-state='CORRECT']::after {
+  content: '';
+  position: absolute;
+  inset: auto 28% 9% 28%;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.tile[data-state='PRESENT']::after,
+.key[data-state='PRESENT']::after {
+  content: '';
+  position: absolute;
+  top: 8%;
+  right: 8%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+}
+[data-theme='dark'] .tile[data-state='ABSENT'] {
+  border-color: var(--ink-3);
+}
+
+/* ---------------------------------------------------------------- touch targets */
+@media (max-width: 47.99rem) {
+  .btn-sm,
+  .chip {
+    min-height: 2.75rem;
+  }
+  .btn-sm {
+    min-width: 2.75rem;
   }
 }

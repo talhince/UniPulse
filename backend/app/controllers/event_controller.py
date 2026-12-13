@@ -8,11 +8,20 @@ from pydantic import BeforeValidator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.clock import now_local
 from app.dependencies import CurrentOrganizer, DbSession
 from app.errors import api_error
-from app.models import CalendarEntry, ClubOrganizer, Event, EventCategory
+from app.models import (
+    CalendarEntry,
+    CancellationNotice,
+    ClubOrganizer,
+    Event,
+    EventCategory,
+    Registration,
+)
 from app.schemas import EventOut, EventWrite
 from app.services.google_calendar_service import GoogleCalendarService
+from app.services.registration_service import has_ended
 
 
 class EventController:
@@ -73,6 +82,14 @@ class EventController:
                 )
             )
         )
+        if not has_ended(event, now_local()):
+            registered = self.db.scalars(
+                select(Registration.student_id).where(Registration.event_id == event_id)
+            )
+            self.db.add_all(
+                CancellationNotice(student_id=student_id, title=event.title, date=event.date)
+                for student_id in registered
+            )
         self.db.delete(event)  # Registration and CalendarEntry rows cascade in the DB
         self.db.commit()
         GoogleCalendarService().remove_events(google_event_ids)

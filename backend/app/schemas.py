@@ -168,9 +168,22 @@ class AttendResponse(BaseModel):
     participant_count: int
 
 
+class CancelResponse(BaseModel):
+    participant_count: int
+
+
+class NoticeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    notice_id: int
+    title: str
+    date: dt.date
+
+
 class MyEventsResponse(BaseModel):
     upcoming: list[EventOut]
     past: list[EventOut]
+    cancelled: list[NoticeOut]
 
 
 class CalendarEntryOut(BaseModel):
@@ -197,6 +210,17 @@ class WordleGuessRequest(BaseModel):
 
 class WordleGuessResponse(BaseModel):
     result: list[LetterResult]
+    status: WordleStatus
+    attempts: int
+
+
+class WordleRow(BaseModel):
+    guess: str
+    result: list[LetterResult]
+
+
+class WordleTodayResponse(BaseModel):
+    guesses: list[WordleRow]
     status: WordleStatus
     attempts: int
 

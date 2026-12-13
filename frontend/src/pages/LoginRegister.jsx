@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { authApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -7,6 +7,7 @@ import { Notice } from '../components/Notice.jsx';
 import { PrivacyNotice } from '../components/PrivacyNotice.jsx';
 import { IconCheck } from '../components/Icons.jsx';
 import { errorMessage, fieldErrors } from '../lib/errors.js';
+import { focusFirstInvalid } from '../lib/focusInvalid.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 /* Password rule from the SRS/D3 and backend security.py: an uppercase letter, a lowercase letter and a number. */
@@ -48,10 +49,10 @@ export default function LoginRegister() {
     <div className="shell grid gap-12 py-12 md:grid-cols-[1fr_minmax(0,27rem)] md:gap-16 md:py-20 lg:gap-24">
       {/* Quiet editorial side: what UniPulse is, in a sentence or two. */}
       <section className="order-2 md:order-1 md:pt-6">
-        <h1 className="max-w-lg text-[2.6rem] leading-[1.05] sm:text-5xl lg:text-[3.6rem]">
+        <h1 className="max-w-lg text-balance text-[2.6rem] leading-[1.05] sm:text-5xl lg:text-[3.6rem]">
           Every club event on campus, <em className="text-accent">in one quiet place.</em>
         </h1>
-        <p className="mt-6 max-w-md text-lg text-ink-2">
+        <p className="mt-6 max-w-md text-pretty text-lg text-ink-2">
           No more digging through group chats and posters. Find what’s on, save your spot and keep it in your
           calendar.
         </p>
@@ -65,12 +66,12 @@ export default function LoginRegister() {
             <dd className="text-ink-2">Publish and edit your club’s events and follow attendance live.</dd>
           </div>
         </dl>
-        <Link to="/" className="link mt-10 inline-block text-[0.95rem]">
+        <Link to="/" className="link mt-8 inline-flex min-h-11 items-center text-[0.95rem]">
           Browse events without an account
         </Link>
       </section>
 
-      <section className="order-1 md:order-2" aria-labelledby="auth-heading">
+      <section className="order-1 md:order-2" aria-label="Account">
         <div className="rounded-lg border border-rule bg-paper-2/60 p-6 sm:p-8">
           <div role="tablist" aria-label="Account" className="mb-7 flex border-b border-rule">
             <button
@@ -93,7 +94,8 @@ export default function LoginRegister() {
             </button>
           </div>
 
-          {mode === 'login' ? (
+          {/* Both stay mounted so switching tabs keeps what was typed. */}
+          <div hidden={mode !== 'login'}>
             <LoginForm
               next={next}
               initialEmail={registeredEmail}
@@ -101,14 +103,15 @@ export default function LoginRegister() {
               sessionExpired={endedReason === 'expired'}
               onDismissExpired={clearEndedReason}
             />
-          ) : (
+          </div>
+          <div hidden={mode !== 'register'}>
             <RegisterForm
               onRegistered={(email) => {
                 setRegisteredEmail(email);
                 switchMode('login');
               }}
             />
-          )}
+          </div>
         </div>
       </section>
     </div>
@@ -127,10 +130,35 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [suggestedRole, setSuggestedRole] = useState(null);
+  const formRef = useRef(null);
 
   useEffect(() => {
     if (initialEmail) setEmail(initialEmail);
   }, [initialEmail]);
+
+  const logIn = async (expectedRole) => {
+    setBusy(true);
+    setSuggestedRole(null);
+    setFormError(null);
+    try {
+      const session = await login({ email: email.trim(), password, expectedRole });
+      // D3: students "see the event feed"; organizers open their club dashboard.
+      navigate(next || (session.role === 'ORGANIZER' ? '/dashboard' : '/'), { replace: true });
+    } catch (error) {
+      if (error.code === 'ROLE_MISMATCH') {
+        const actual = error.fields.actualRole === 'ORGANIZER' ? 'ORGANIZER' : 'STUDENT';
+        setSuggestedRole(actual);
+        setFormError(actual === 'ORGANIZER' ? 'This is an organizer account.' : 'This is a student account.');
+      } else {
+        setFormError(errorMessage(error));
+        setErrors(fieldErrors(error));
+        focusFirstInvalid(formRef.current);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const onSubmit = async (event) => {
     event.preventDefault();
@@ -139,32 +167,16 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
     if (!password) nextErrors.password = 'Enter your password.';
     setErrors(nextErrors);
     setFormError(null);
-    if (Object.keys(nextErrors).length) return;
-
-    setBusy(true);
-    try {
-      const session = await login({ email: email.trim(), password, expectedRole: accountType });
-      // D3: students "see the event feed"; organizers open their club dashboard.
-      navigate(next || (session.role === 'ORGANIZER' ? '/dashboard' : '/'), { replace: true });
-    } catch (error) {
-      if (error.code === 'ROLE_MISMATCH') {
-        setFormError(
-          error.fields.actualRole === 'ORGANIZER'
-            ? 'This is an organizer account. Choose “Organizer” above to log in.'
-            : 'This is a student account. Choose “Student” above to log in.',
-        );
-      } else {
-        setFormError(errorMessage(error));
-        setErrors(fieldErrors(error));
-      }
-    } finally {
-      setBusy(false);
+    if (Object.keys(nextErrors).length) {
+      focusFirstInvalid(formRef.current);
+      return;
     }
+    await logIn(accountType);
   };
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
-      <h2 id="auth-heading" className="sr-only">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5">
+      <h2 className="sr-only">
         Log in
       </h2>
 
@@ -188,7 +200,7 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
           ].map((option) => (
             <label
               key={option.value}
-              className={`cursor-pointer rounded px-3 py-2 text-center text-[0.95rem] font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+              className={`cursor-pointer rounded px-3 py-2.5 text-center text-[0.95rem] font-medium transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
                 accountType === option.value ? 'bg-ink text-paper' : 'text-ink-2 hover:text-ink'
               }`}
             >
@@ -228,7 +240,24 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
         />
       </Field>
 
-      {formError && <Notice tone="error">{formError}</Notice>}
+      {formError && (
+        <Notice tone="error">
+          {formError}
+          {suggestedRole && (
+            <button
+              type="button"
+              className="btn btn-secondary mt-2 flex"
+              disabled={busy}
+              onClick={() => {
+                setAccountType(suggestedRole);
+                logIn(suggestedRole);
+              }}
+            >
+              Continue as {suggestedRole === 'ORGANIZER' ? 'organizer' : 'student'}
+            </button>
+          )}
+        </Notice>
+      )}
 
       <button type="submit" className="btn btn-primary w-full" disabled={busy}>
         {busy ? 'Logging in…' : 'Log in'}
@@ -246,6 +275,8 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
 // ------------------------------------------------------------------------------------ register
 
 function RegisterForm({ onRegistered }) {
+  const { login } = useAuth();
+  const formRef = useRef(null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -273,23 +304,28 @@ function RegisterForm({ onRegistered }) {
     const nextErrors = validate();
     setErrors(nextErrors);
     setFormError(null);
-    if (Object.keys(nextErrors).length) return;
+    if (Object.keys(nextErrors).length) {
+      focusFirstInvalid(formRef.current);
+      return;
+    }
 
     setBusy(true);
     try {
       await authApi.register({ fullName: fullName.trim(), email: email.trim(), password, kvkkAccepted: true });
-      onRegistered(email.trim());
+      // Sign the new student straight in; the page then redirects to where they were heading.
+      await login({ email: email.trim(), password, expectedRole: 'STUDENT' }).catch(() => onRegistered(email.trim()));
     } catch (error) {
       setFormError(errorMessage(error));
       setErrors(fieldErrors(error));
+      focusFirstInvalid(formRef.current);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-5">
-      <h2 id="auth-heading" className="sr-only">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5">
+      <h2 className="sr-only">
         Create a student account
       </h2>
       <p className="text-[0.95rem] text-ink-2">Student accounts only. It takes less than a minute.</p>
@@ -348,12 +384,12 @@ function RegisterForm({ onRegistered }) {
       </div>
 
       <div>
-        <label className="flex cursor-pointer items-start gap-3 text-[0.95rem]">
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-[0.95rem]">
           <input
             type="checkbox"
             checked={kvkk}
             onChange={(e) => setKvkk(e.target.checked)}
-            className="mt-1 h-4 w-4 shrink-0 accent-[var(--accent)]"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]"
             aria-invalid={errors.kvkk_accepted ? 'true' : undefined}
             aria-describedby={errors.kvkk_accepted ? 'kvkk-error' : undefined}
           />

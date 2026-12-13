@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.clock import now_local
 from app.errors import api_error
-from app.models import Event, Registration, Student
-from app.schemas import AttendResponse, MyEventsResponse
+from app.models import CancellationNotice, Event, Registration, Student
+from app.schemas import AttendResponse, CancelResponse, MyEventsResponse
 
 
 def has_ended(event: Event, now: datetime) -> bool:
@@ -51,6 +51,34 @@ class RegistrationService:
             participant_count=event.participant_count,
         )
 
+    def cancel(self, event_id: int, student: Student) -> CancelResponse:
+        """Give the spot back. Same row lock as attend, so the counter stays exact."""
+        event = self.db.scalar(select(Event).where(Event.event_id == event_id).with_for_update())
+        if event is None:
+            raise api_error(404, "EVENT_NOT_FOUND", "Etkinlik bulunamadı.")
+
+        registration = self.db.scalar(
+            select(Registration).where(
+                Registration.student_id == student.user_id, Registration.event_id == event_id
+            )
+        )
+        if registration is None:
+            raise api_error(404, "NOT_REGISTERED", "Bu etkinliğe kayıtlı değilsiniz.")
+        if has_ended(event, now_local()):
+            raise api_error(400, "EVENT_ENDED", "Sona ermiş bir etkinliğin kaydı iptal edilemez.")
+
+        self.db.delete(registration)
+        event.participant_count -= 1
+        self.db.commit()
+        return CancelResponse(participant_count=event.participant_count)
+
+    def dismiss_notice(self, notice_id: int, student: Student) -> None:
+        notice = self.db.get(CancellationNotice, notice_id)
+        if notice is None or notice.student_id != student.user_id:
+            raise api_error(404, "NOTICE_NOT_FOUND", "Bildirim bulunamadı.")
+        self.db.delete(notice)
+        self.db.commit()
+
     def my_events(self, student: Student) -> MyEventsResponse:
         events = self.db.scalars(
             select(Event)
@@ -60,7 +88,13 @@ class RegistrationService:
             .order_by(Event.date, Event.start_time, Event.event_id)
         ).all()
         now = now_local()
+        cancelled = self.db.scalars(
+            select(CancellationNotice)
+            .where(CancellationNotice.student_id == student.user_id)
+            .order_by(CancellationNotice.date)
+        ).all()
         return MyEventsResponse(
+            cancelled=cancelled,
             upcoming=[e for e in events if not has_ended(e, now)],  # soonest first
             past=[e for e in reversed(events) if has_ended(e, now)],  # most recent first
         )
