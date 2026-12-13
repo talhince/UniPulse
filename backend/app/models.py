@@ -210,6 +210,23 @@ class CalendarEntry(Base):
     event: Mapped[Event] = relationship(back_populates="calendar_entries")
 
 
+class CancellationNotice(Base):
+    """Tells a registered student that an organizer deleted the event.
+
+    Title and date are copied because the event row (and its registrations) are gone.
+    """
+
+    __tablename__ = "cancellation_notices"
+
+    notice_id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.user_id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 # --------------------------------------------------------------------------- wordle
 
 

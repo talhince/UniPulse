@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews.j
 import { IconPlus } from '../components/Icons.jsx';
 import { categoryLabel, categoryTone } from '../lib/categories.js';
 import { errorMessage } from '../lib/errors.js';
+import { contentLang } from '../lib/lang.js';
 import { campusNow, dateParts, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
@@ -138,7 +139,7 @@ export default function ClubDashboard() {
           </div>
           <div>
             <dt className="flex items-center gap-1.5 text-sm text-ink-2">
-              <span className="live-dot" aria-hidden="true" /> Registered
+              <span className="live-dot" aria-hidden="true" /> Registered (upcoming)
             </dt>
             <dd className="nums mt-1 font-serif text-3xl text-ink">{totalUpcomingParticipants}</dd>
           </div>
@@ -232,10 +233,20 @@ export default function ClubDashboard() {
         }}
         onConfirm={onConfirmDelete}
       >
-        <p>
-          “{deleteTarget?.title}” will be removed from the main feed, from students’ My events lists and from Google
-          Calendar. This cannot be undone.
-        </p>
+        <p>“{deleteTarget?.title}” will be removed for everyone. This cannot be undone.</p>
+        {deleteTarget && !hasEnded(deleteTarget, now) && deleteTarget.participant_count > 0 && (
+          <p className="mt-2 font-semibold text-ink">
+            {deleteTarget.participant_count} registered{' '}
+            {deleteTarget.participant_count === 1 ? 'student' : 'students'} will see a cancellation notice.
+          </p>
+        )}
+        {deleteTarget && hasEnded(deleteTarget, now) && deleteTarget.participant_count > 0 && (
+          <p className="mt-2 font-semibold text-ink">
+            It will also disappear from the past events of {deleteTarget.participant_count} registered{' '}
+            {deleteTarget.participant_count === 1 ? 'student' : 'students'}.
+          </p>
+        )}
+        <p className="mt-2 text-sm">Students who saved it to Google Calendar need to remove it there themselves.</p>
         {deleteError && (
           <div className="mt-4">
             <Notice tone="error">{deleteError}</Notice>
@@ -254,7 +265,7 @@ function DashboardEventRow({ event, now, onDelete }) {
   return (
     <li className="grid gap-6 py-6 md:grid-cols-[7.5rem_minmax(0,1fr)_14rem_auto] md:items-center md:gap-8">
       {/* When */}
-      <div className="nums text-sm leading-snug text-ink-2">
+      <div className="text-sm leading-snug text-ink-2">
         <p className="text-ink">
           <span className="font-semibold">{parts.weekday}</span> {parts.day} {parts.month}
         </p>
@@ -264,7 +275,7 @@ function DashboardEventRow({ event, now, onDelete }) {
       {/* What */}
       <div className="min-w-0">
         <h2 className="text-xl leading-snug sm:text-[1.35rem]">
-          <Link to={`/events/${event.event_id}`} className="hover:underline decoration-accent decoration-1 underline-offset-4">
+          <Link to={`/events/${event.event_id}`} state={{ from: '/dashboard' }} lang={contentLang(event.title)} className="hover:underline decoration-accent decoration-1 underline-offset-4">
             {event.title}
           </Link>
         </h2>
@@ -276,7 +287,7 @@ function DashboardEventRow({ event, now, onDelete }) {
           <span aria-hidden="true" className="text-ink-3">
             ·
           </span>
-          <span>{event.location}</span>
+          <span lang={contentLang(event.location)}>{event.location}</span>
           {live && (
             <>
               <span aria-hidden="true" className="text-ink-3">
@@ -302,6 +313,9 @@ function DashboardEventRow({ event, now, onDelete }) {
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
         <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary btn-sm">
           Edit
+        </Link>
+        <Link to="/dashboard/new" state={{ template: event }} className="btn btn-quiet btn-sm">
+          Duplicate
         </Link>
         <button
           type="button"

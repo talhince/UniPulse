@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Response
 
 from app.dependencies import CurrentStudent, DbSession
-from app.schemas import AttendResponse, CalendarEntryOut, MyEventsResponse
+from app.schemas import AttendResponse, CalendarEntryOut, CancelResponse, MyEventsResponse
 from app.services.google_calendar_service import GoogleCalendarService
 from app.services.registration_service import RegistrationService
 
@@ -18,6 +18,21 @@ router = APIRouter(tags=["Registrations"])
 )
 def attend(event_id: int, student: CurrentStudent, db: DbSession):
     return RegistrationService(db).attend(event_id, student)
+
+
+@router.delete(
+    "/events/{event_id}/attend",
+    response_model=CancelResponse,
+    summary="Kaydı iptal et (Student)",
+)
+def cancel(event_id: int, student: CurrentStudent, db: DbSession):
+    return RegistrationService(db).cancel(event_id, student)
+
+
+@router.delete("/students/me/notices/{notice_id}", status_code=204, summary="Bildirimi kapat (Student)")
+def dismiss_notice(notice_id: int, student: CurrentStudent, db: DbSession):
+    RegistrationService(db).dismiss_notice(notice_id, student)
+    return Response(status_code=204)
 
 
 @router.post(

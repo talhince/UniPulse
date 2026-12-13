@@ -8,8 +8,10 @@ const MESSAGES = {
   // contract codes (/api-contract.json)
   EVENT_FULL: 'This event is full, so registration is closed.',
   EVENT_ENDED: 'This event has already ended, so registration is closed.',
+  NOT_REGISTERED: 'You’re not registered for this event.',
   ALREADY_REGISTERED: 'You are already registered for this event.',
   INVALID_GUESS: 'Your guess needs exactly five letters.',
+  NOT_IN_WORD_LIST: 'Not in the word list. Try a real English word.',
   GAME_OVER: 'Today’s game is finished. A new word arrives tomorrow.',
   STUDENT_ONLY: 'This action is only available to student accounts.',
   EVENT_NOT_FOUND: 'We couldn’t find this event. It may have been cancelled by its organizer.',

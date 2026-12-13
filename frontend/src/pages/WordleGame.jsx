@@ -2,66 +2,57 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { wordleApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Notice } from '../components/Notice.jsx';
-import { Spinner } from '../components/StateViews.jsx';
+import { ErrorState, Spinner } from '../components/StateViews.jsx';
 import { IconBackspace } from '../components/Icons.jsx';
 import { errorMessage } from '../lib/errors.js';
-import { readJSON, writeJSON } from '../lib/storage.js';
 import { campusNow, formatLongDate } from '../lib/time.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const WORD_LENGTH = 5;
 const MAX_ATTEMPTS = 6;
+const VALID_LETTER = /^[a-z]$/;
 
-// Matches backend ALPHABET in game_controller.py (Turkish alphabet).
-const VALID_LETTER = /^[abcçdefgğhıijklmnoöprsştuüvyzqwx]$/;
-
-// Turkish keyboard layout (lowercase keys; displayed with Turkish uppercase).
 const KEYBOARD_ROWS = [
-  ['e', 'r', 't', 'y', 'u', 'ı', 'o', 'p', 'ğ', 'ü'],
-  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'ş', 'i'],
-  ['ENTER', 'z', 'c', 'v', 'b', 'n', 'm', 'ö', 'ç', 'BACK'],
+  ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+  ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l'],
+  ['ENTER', 'z', 'x', 'c', 'v', 'b', 'n', 'm', 'BACK'],
 ];
 
 const STATE_RANK = { ABSENT: 1, PRESENT: 2, CORRECT: 3 };
+const STATE_LABEL = { CORRECT: 'right spot', PRESENT: 'wrong spot', ABSENT: 'not in the word' };
 
-/** Turkish-aware lowercase (mirrors backend normalize_guess). */
-function trLower(raw) {
-  return raw.normalize('NFC').replace(/İ/g, 'i').replace(/I/g, 'ı').toLowerCase();
-}
-
-/** Turkish-aware uppercase for displaying letters on tiles and keys. */
-function trUpper(letter) {
-  if (!letter) return '';
-  if (letter === 'i') return 'İ';
-  if (letter === 'ı') return 'I';
-  return letter.toLocaleUpperCase('tr-TR');
-}
-
-const boardStorageKey = (userId, day) => `wordle:${userId}:${day}`;
-
-function loadSavedBoard(userId, day) {
-  const saved = readJSON(boardStorageKey(userId, day));
-  if (saved && Array.isArray(saved.rows)) return saved;
-  return { rows: [], status: 'IN_PROGRESS', attempts: 0 };
-}
+/** A Turkish keyboard types dotless "ı" / dotted "İ" on the I key; both mean "i" (as in the backend). */
+const toKey = (raw) => raw.replace(/İ/g, 'i').replace(/ı/g, 'i').toLowerCase();
 
 /**
- * Daily 5-letter Turkish Wordle + personal stats + Top 3 leaderboard
- * (D3 SDD, /api-contract.json).
+ * Daily 5-letter English Wordle + personal stats + Top 3 leaderboard. The board comes from
+ * the server (GET /wordle/today), so it is the same on every device.
  */
 export default function WordleGame() {
   useDocumentTitle('Wordle');
   const { user } = useAuth();
   const today = useMemo(() => campusNow().date, []);
 
-  const [board, setBoard] = useState(() => loadSavedBoard(user.user_id, today));
+  const [board, setBoard] = useState(null); // { rows: [{ guess, result }], status }
+  const [boardError, setBoardError] = useState(null);
   const [current, setCurrent] = useState('');
   const [busy, setBusy] = useState(false);
   const [shaking, setShaking] = useState(false);
   const [feedback, setFeedback] = useState(null); // { tone, text }
+  const [announcement, setAnnouncement] = useState('');
 
   const [stats, setStats] = useState(null);
   const [statsError, setStatsError] = useState(null);
+
+  const loadBoard = useCallback(async (signal) => {
+    try {
+      const data = await wordleApi.today(signal);
+      setBoard({ rows: data.guesses, status: data.status });
+      setBoardError(null);
+    } catch (err) {
+      if (err.name !== 'AbortError') setBoardError(err);
+    }
+  }, []);
 
   const loadStats = useCallback(async (signal) => {
     try {
@@ -75,28 +66,27 @@ export default function WordleGame() {
 
   useEffect(() => {
     const controller = new AbortController();
+    loadBoard(controller.signal);
     loadStats(controller.signal);
     return () => controller.abort();
-  }, [loadStats]);
+  }, [loadBoard, loadStats]);
 
-  // Persist today's board per user & campus date so a page reload keeps the grid.
-  useEffect(() => {
-    writeJSON(boardStorageKey(user.user_id, today), board);
-  }, [board, today, user.user_id]);
+  const rows = useMemo(() => board?.rows ?? [], [board]);
+  const status = board?.status ?? null;
+  const playing = status === 'IN_PROGRESS';
 
   // Best known colour per letter for the on-screen keyboard.
   const keyStates = useMemo(() => {
     const map = {};
-    for (const row of board.rows) {
-      if (row.elsewhere) continue;
-      for (let i = 0; i < row.word.length; i++) {
-        const ch = row.word[i];
+    for (const row of rows) {
+      for (let i = 0; i < row.guess.length; i++) {
+        const ch = row.guess[i];
         const st = row.result[i];
         if (!map[ch] || STATE_RANK[st] > STATE_RANK[map[ch]]) map[ch] = st;
       }
     }
     return map;
-  }, [board.rows]);
+  }, [rows]);
 
   const triggerShake = useCallback(() => {
     setShaking(false);
@@ -104,7 +94,7 @@ export default function WordleGame() {
   }, []);
 
   const submitGuess = useCallback(async () => {
-    if (busy || board.status !== 'IN_PROGRESS') return;
+    if (busy || !playing) return;
     if (current.length !== WORD_LENGTH) {
       setFeedback({ tone: 'error', text: 'Enter a 5-letter word.' });
       triggerShake();
@@ -115,36 +105,30 @@ export default function WordleGame() {
     setFeedback(null);
     try {
       const res = await wordleApi.guess(current);
-      setBoard((prev) => {
-        // If prior guesses were played in another browser today, fill the gap with placeholder rows.
-        const missing = Math.max(0, res.attempts - 1 - prev.rows.length);
-        const placeholders = Array.from({ length: missing }, () => ({ elsewhere: true }));
-        return {
-          rows: [...prev.rows, ...placeholders, { word: current, result: res.result }],
-          status: res.status,
-          attempts: res.attempts,
-        };
-      });
+      setAnnouncement(
+        `Guess ${res.attempts}: ` +
+          [...current].map((ch, i) => `${ch.toUpperCase()} ${STATE_LABEL[res.result[i]]}`).join(', '),
+      );
+      if (res.attempts === rows.length + 1) {
+        setBoard({ rows: [...rows, { guess: current, result: res.result }], status: res.status });
+      } else {
+        await loadBoard(); // played on another device meanwhile, or a new day started
+      }
       setCurrent('');
-
-      if (res.status === 'WON') {
-        setFeedback({
-          tone: 'success',
-          text: `Solved in ${res.attempts} ${res.attempts === 1 ? 'try' : 'tries'}. A new word arrives tomorrow.`,
-        });
+      if (res.status !== 'IN_PROGRESS') {
         loadStats();
-      } else if (res.status === 'LOST') {
         setFeedback({
-          tone: 'info',
-          text: 'Out of tries for today. A new word arrives tomorrow.',
+          tone: res.status === 'WON' ? 'success' : 'info',
+          text:
+            res.status === 'WON'
+              ? `Solved in ${res.attempts} ${res.attempts === 1 ? 'try' : 'tries'}. A new word arrives tomorrow.`
+              : 'Out of tries for today. A new word arrives tomorrow.',
         });
-        loadStats();
       }
     } catch (err) {
       if (err.code === 'GAME_OVER') {
-        setBoard((prev) => ({ ...prev, status: 'FINISHED' }));
         setCurrent('');
-        setFeedback({ tone: 'info', text: errorMessage(err) });
+        loadBoard();
         loadStats();
       } else {
         setFeedback({ tone: 'error', text: errorMessage(err) });
@@ -153,11 +137,11 @@ export default function WordleGame() {
     } finally {
       setBusy(false);
     }
-  }, [board.status, busy, current, loadStats, triggerShake]);
+  }, [busy, current, loadBoard, loadStats, playing, rows, triggerShake]);
 
   const pressKey = useCallback(
     (key) => {
-      if (busy || board.status !== 'IN_PROGRESS') return;
+      if (busy || !playing) return;
       if (key === 'ENTER') {
         submitGuess();
         return;
@@ -167,13 +151,12 @@ export default function WordleGame() {
         setFeedback(null);
         return;
       }
-      const letter = trLower(key);
-      if (VALID_LETTER.test(letter) && current.length < WORD_LENGTH) {
-        setCurrent((c) => c + letter);
+      if (VALID_LETTER.test(key) && current.length < WORD_LENGTH) {
+        setCurrent((c) => c + key);
         setFeedback(null);
       }
     },
-    [board.status, busy, current.length, submitGuess],
+    [busy, current.length, playing, submitGuess],
   );
 
   // Physical keyboard support.
@@ -188,143 +171,143 @@ export default function WordleGame() {
         pressKey('ENTER');
         return;
       }
-      const key = event.key === 'Backspace' ? 'BACK' : trLower(event.key);
-      if (key !== 'BACK' && !VALID_LETTER.test(key)) return;
+      let key = null;
+      if (event.key === 'Backspace') key = 'BACK';
+      else if (event.key.length === 1 && VALID_LETTER.test(toKey(event.key))) key = toKey(event.key);
+      if (!key) return;
       event.preventDefault();
       // Typing means "playing": drop focus left on e.g. a nav link so Enter submits.
-      if (board.status === 'IN_PROGRESS') document.activeElement?.blur();
+      if (playing) document.activeElement?.blur();
       pressKey(key);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [board.status, pressKey]);
+  }, [playing, pressKey]);
 
-  const activeRowIndex = board.status === 'IN_PROGRESS' ? board.rows.length : -1;
+  const activeRowIndex = playing ? rows.length : -1;
+  const closing =
+    !feedback && board && !playing
+      ? status === 'WON'
+        ? { tone: 'success', text: `You solved today’s word in ${rows.length} ${rows.length === 1 ? 'try' : 'tries'}.` }
+        : { tone: 'info', text: 'Today’s game is finished. A new word arrives tomorrow.' }
+      : null;
+  const notice = feedback ?? closing;
 
   return (
-    <div className="shell pt-10 sm:pt-14">
+    <div className="shell pt-5 sm:pt-14">
       <header className="animate-rise">
-        <p className="text-ink-2">{formatLongDate(today, today)}</p>
-        <h1 className="mt-1 text-[2.75rem] leading-none sm:text-6xl">Daily Wordle</h1>
-        <p className="mt-4 max-w-xl text-lg text-ink-2">
-          Guess today’s 5-letter Turkish word in six tries. One word for everyone on campus each day.
+        <h1 className="text-3xl leading-none sm:text-6xl">Daily Wordle</h1>
+        <p className="mt-4 hidden max-w-xl text-lg text-ink-2 sm:block">
+          Guess today’s 5-letter English word in six tries. One word for everyone on campus each day.
         </p>
+        <p className="mt-2 hidden text-sm text-ink-2 sm:block">{formatLongDate(today, today)}</p>
       </header>
 
-      <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-16">
+      <div className="mt-3 grid gap-12 sm:mt-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-16">
         {/* Board + Keyboard */}
-        <section aria-label="Wordle board" className="w-full max-w-[26rem] justify-self-center lg:justify-self-start">
-          {/* 6x5 Grid */}
-          <div className="mx-auto grid max-w-[20.5rem] gap-1.5" role="grid" aria-label="Guesses">
-            {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
-              const submitted = board.rows[r];
-              const isCurrent = r === activeRowIndex;
-              return (
-                <div
-                  key={r}
-                  role="row"
-                  className={`grid grid-cols-5 gap-1.5 ${isCurrent && shaking ? 'animate-shake' : ''}`}
-                  onAnimationEnd={() => isCurrent && setShaking(false)}
-                >
-                  {Array.from({ length: WORD_LENGTH }, (_, c) => {
-                    if (submitted?.elsewhere) {
+        <section aria-label="Wordle board" className="-mx-2 w-auto max-w-[26rem] justify-self-stretch sm:mx-0 sm:w-full sm:justify-self-center lg:justify-self-start">
+          {/* How to read a result: colour plus shape */}
+          <ul className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-ink-2" aria-label="Colour guide">
+            {Object.entries(STATE_LABEL).map(([state, label]) => (
+              <li key={state} className="flex items-center gap-1.5">
+                <span className="tile !h-5 !w-5 !animate-none !text-[0px]" data-state={state} aria-hidden="true" />
+                {label}
+              </li>
+            ))}
+          </ul>
+
+          {boardError && !board ? (
+            <ErrorState error={boardError} onRetry={() => loadBoard()} title="Today’s game didn’t load" />
+          ) : (
+            <div
+              className="mx-auto grid gap-1.5"
+              style={{ maxWidth: 'clamp(13rem, calc((100dvh - 27rem) * 5 / 6), 20.5rem)' }}
+              role="grid"
+              aria-label="Guesses"
+              aria-busy={!board}
+            >
+              {Array.from({ length: MAX_ATTEMPTS }, (_, r) => {
+                const submitted = rows[r];
+                const isCurrent = r === activeRowIndex;
+                return (
+                  <div
+                    key={r}
+                    role="row"
+                    className={`grid grid-cols-5 gap-1.5 ${isCurrent && shaking ? 'animate-shake' : ''}`}
+                    onAnimationEnd={() => isCurrent && setShaking(false)}
+                  >
+                    {Array.from({ length: WORD_LENGTH }, (_, c) => {
+                      if (submitted) {
+                        const ch = submitted.guess[c];
+                        const st = submitted.result[c];
+                        return (
+                          <div
+                            key={c}
+                            role="gridcell"
+                            className="tile"
+                            data-state={st}
+                            style={{ animationDelay: `${c * 70}ms` }}
+                            aria-label={`${ch.toUpperCase()}, ${STATE_LABEL[st]}`}
+                          >
+                            {ch.toUpperCase()}
+                          </div>
+                        );
+                      }
+                      const ch = isCurrent ? current[c] || '' : '';
                       return (
-                        <div
-                          key={c}
-                          role="gridcell"
-                          className="tile"
-                          data-elsewhere="true"
-                          aria-label="Played on another device"
-                        >
-                          ·
+                        <div key={c} role="gridcell" className="tile" data-filled={Boolean(ch) || undefined}>
+                          {ch.toUpperCase()}
                         </div>
                       );
-                    }
-                    if (submitted) {
-                      const ch = submitted.word[c];
-                      const st = submitted.result[c];
-                      return (
-                        <div
-                          key={c}
-                          role="gridcell"
-                          className="tile"
-                          data-state={st}
-                          style={{ animationDelay: `${c * 70}ms` }}
-                          aria-label={`${trUpper(ch)}, ${st.toLowerCase()}`}
-                        >
-                          {trUpper(ch)}
-                        </div>
-                      );
-                    }
-                    const ch = isCurrent ? current[c] || '' : '';
-                    return (
-                      <div key={c} role="gridcell" className="tile" data-filled={Boolean(ch) || undefined}>
-                        {trUpper(ch)}
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })}
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <p className="sr-only" aria-live="polite">{announcement}</p>
+
+          {/* Reserved space, so messages never push the keyboard around. */}
+          <div className="my-2 flex min-h-12 items-center justify-center">
+            {notice && <Notice tone={notice.tone} className="!py-2 !text-sm">{notice.text}</Notice>}
           </div>
 
-          {feedback && (
-            <div className="mt-5">
-              <Notice tone={feedback.tone}>{feedback.text}</Notice>
-            </div>
-          )}
-
-          {board.status !== 'IN_PROGRESS' && !feedback && (
-            <div className="mt-5">
-              <Notice tone={board.status === 'WON' ? 'success' : 'info'}>
-                {board.status === 'WON'
-                  ? `You solved today’s word in ${board.attempts} ${board.attempts === 1 ? 'try' : 'tries'}.`
-                  : 'Today’s game is finished. A new word arrives tomorrow.'}
-              </Notice>
-            </div>
-          )}
-
-          {/* On-screen Turkish keyboard */}
-          <div className="mt-7 space-y-1.5" role="group" aria-label="Turkish keyboard">
+          <div className="space-y-1.5" role="group" aria-label="Keyboard">
             {KEYBOARD_ROWS.map((row, rowIndex) => (
-              <div key={rowIndex} className="flex gap-1">
+              <div key={rowIndex} className={`flex gap-[3px] sm:gap-1 ${rowIndex === 1 ? 'px-[4%]' : ''}`}>
                 {row.map((key) => {
                   const isAction = key === 'ENTER' || key === 'BACK';
                   return (
                     <button
                       key={key}
                       type="button"
-                      disabled={busy || board.status !== 'IN_PROGRESS'}
+                      disabled={busy || !playing}
                       // A mouse click must not take focus, or Enter would repeat this key.
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => pressKey(key)}
                       data-state={!isAction ? keyStates[key] : undefined}
                       className={`key ${isAction ? 'key-wide' : ''}`}
-                      aria-label={key === 'BACK' ? 'Backspace' : key === 'ENTER' ? 'Submit guess' : trUpper(key)}
+                      aria-label={
+                        key === 'BACK'
+                          ? 'Backspace'
+                          : key === 'ENTER'
+                            ? 'Submit guess'
+                            : `${key.toUpperCase()}${keyStates[key] ? `, ${STATE_LABEL[keyStates[key]]}` : ''}`
+                      }
                     >
-                      {key === 'BACK' ? <IconBackspace width={18} height={18} /> : key === 'ENTER' ? 'ENTER' : trUpper(key)}
+                      {key === 'BACK' ? <IconBackspace width={18} height={18} /> : key === 'ENTER' ? 'ENTER' : key.toUpperCase()}
                     </button>
                   );
                 })}
               </div>
             ))}
           </div>
-
-          {/* Colour legend */}
-          <dl className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-ink-2">
-            <div className="flex items-center gap-1.5">
-              <dt className="h-3 w-3 rounded-[2px] bg-[var(--tile-correct)]" aria-hidden="true" />
-              <dd>Right spot</dd>
+          {!board && !boardError && (
+            <div className="mt-3 text-center">
+              <Spinner label="Loading today’s game" />
             </div>
-            <div className="flex items-center gap-1.5">
-              <dt className="h-3 w-3 rounded-[2px] bg-[var(--tile-present)]" aria-hidden="true" />
-              <dd>Wrong spot</dd>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <dt className="h-3 w-3 rounded-[2px] bg-[var(--tile-absent)]" aria-hidden="true" />
-              <dd>Not in word</dd>
-            </div>
-          </dl>
+          )}
         </section>
 
         {/* Stats + Top 3 */}
@@ -377,12 +360,12 @@ export default function WordleGame() {
                     <li key={entry.user_id} className="flex items-baseline justify-between gap-4 py-4">
                       <div className="flex min-w-0 items-baseline gap-4">
                         <span className="nums font-serif text-2xl italic text-ink-3">{entry.rank}</span>
-                        <span className="truncate font-medium text-ink">
+                        <span className="truncate font-medium text-ink" lang="tr">
                           {entry.full_name}
                           {isYou && <span className="ml-2 text-xs font-normal text-accent">(you)</span>}
                         </span>
                       </div>
-                      <span className="nums shrink-0 text-sm text-ink-2">
+                      <span className="shrink-0 text-sm text-ink-2">
                         <strong className="font-semibold text-ink">{entry.wins}</strong>{' '}
                         {entry.wins === 1 ? 'win' : 'wins'} · avg {entry.avg_attempts.toFixed(1)}
                       </span>

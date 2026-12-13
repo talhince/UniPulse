@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { calendarApi, eventApi, registrationApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
+import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { ErrorState, Spinner } from '../components/StateViews.jsx';
 import {
@@ -17,6 +18,7 @@ import {
 import { categoryLabel, categoryTone } from '../lib/categories.js';
 import { errorMessage } from '../lib/errors.js';
 import { googleCalendarUrl } from '../lib/googleCalendar.js';
+import { contentLang } from '../lib/lang.js';
 import { readJSON, writeJSON } from '../lib/storage.js';
 import { campusNow, formatLongDate, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
@@ -24,7 +26,10 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 const LIVE_REFRESH_MS = 10000;
 
-/** Event ids a student has already saved to Google Calendar (the API has no read endpoint). */
+/** Set when a visitor presses "Attend Event" before logging in; consumed on return. */
+const INTENT_KEY = 'unipulse:attend-intent';
+
+/** Event ids a student has already opened in Google Calendar (the API has no read endpoint). */
 const calendarKey = (userId) => `calendar:${userId}`;
 const readSavedToCalendar = (userId) => new Set(readJSON(calendarKey(userId), []));
 function rememberSavedToCalendar(userId, eventId) {
@@ -39,7 +44,11 @@ function rememberSavedToCalendar(userId, eventId) {
  */
 export default function EventDetails() {
   const { eventId } = useParams();
-  const id = Number(eventId);
+  // Remounting per event means no message or state can leak from one event to the next.
+  return <Details key={eventId} id={Number(eventId)} />;
+}
+
+function Details({ id }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { isLoggedIn, isStudent, isOrganizer, user } = useAuth();
@@ -48,10 +57,12 @@ export default function EventDetails() {
   const [loadError, setLoadError] = useState(null);
   const [now, setNow] = useState(() => campusNow());
 
-  // Attendance state: null = unknown/not checked, false = NotAttending, true = Attending.
+  // null = still checking, false = not attending, true = attending, 'unknown' = the check failed.
   const [attending, setAttending] = useState(null);
   const [attendBusy, setAttendBusy] = useState(false);
   const [attendResult, setAttendResult] = useState(null); // { tone, text }
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   const [savedToCalendar, setSavedToCalendar] = useState(false);
   const [calendarBusy, setCalendarBusy] = useState(false);
@@ -82,10 +93,6 @@ export default function EventDetails() {
       return undefined;
     }
     const controller = new AbortController();
-    setEvent(null);
-    setLoadError(null);
-    setAttendResult(null);
-    setCalendarResult(null);
     loadEvent(controller.signal);
     return () => controller.abort();
   }, [id, loadEvent]);
@@ -100,7 +107,9 @@ export default function EventDetails() {
     registrationApi
       .myEvents(controller.signal)
       .then(({ upcoming, past }) => setAttending([...upcoming, ...past].some((e) => e.event_id === id)))
-      .catch(() => setAttending(null));
+      .catch((err) => {
+        if (err.name !== 'AbortError') setAttending('unknown');
+      });
     setSavedToCalendar(readSavedToCalendar(user.user_id).has(id));
     return () => controller.abort();
   }, [id, isStudent, user]);
@@ -111,9 +120,7 @@ export default function EventDetails() {
   const goToLogin = () => navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
 
   // ---------------------------------------------------------------- Attend Event
-  const onAttend = async () => {
-    // D3: attend [not logged in] / redirect to login
-    if (!isLoggedIn) return goToLogin();
+  const attend = useCallback(async () => {
     setAttendBusy(true);
     setAttendResult(null);
     try {
@@ -128,6 +135,40 @@ export default function EventDetails() {
       if (err.code === 'EVENT_ENDED' || err.code === 'EVENT_FULL') loadEvent();
     } finally {
       setAttendBusy(false);
+    }
+  }, [id, loadEvent]);
+
+  const onAttend = () => {
+    // D3: attend [not logged in] / redirect to login
+    if (!isLoggedIn) {
+      sessionStorage.setItem(INTENT_KEY, String(id));
+      return goToLogin();
+    }
+    return attend();
+  };
+
+  // Back from login after pressing "Attend Event": finish what the student started.
+  const canAttend = Boolean(event) && !event.is_full && !hasEnded(event, now);
+  useEffect(() => {
+    if (!isStudent || attending === null || !event) return;
+    if (sessionStorage.getItem(INTENT_KEY) !== String(id)) return;
+    sessionStorage.removeItem(INTENT_KEY);
+    if (attending !== true && canAttend) attend();
+  }, [isStudent, attending, event, canAttend, id, attend]);
+
+  const onCancelRegistration = async () => {
+    setCancelBusy(true);
+    try {
+      const { participant_count } = await registrationApi.cancel(id);
+      setEvent((e) => ({ ...e, participant_count, is_full: participant_count >= e.capacity }));
+      setAttending(false);
+      setAttendResult({ tone: 'info', text: 'Your spot was released. You can register again while places remain.' });
+    } catch (err) {
+      if (err.code === 'NOT_REGISTERED') setAttending(false);
+      setAttendResult({ tone: 'error', text: errorMessage(err) });
+    } finally {
+      setCancelBusy(false);
+      setConfirmCancel(false);
     }
   };
 
@@ -144,7 +185,7 @@ export default function EventDetails() {
       rememberSavedToCalendar(user.user_id, id);
       setSavedToCalendar(true);
       setCalendarResult({
-        tone: 'success',
+        tone: 'info',
         text: 'Google Calendar opened in a new tab. Press “Save” there to keep the event in your calendar.',
       });
     } catch (err) {
@@ -161,6 +202,7 @@ export default function EventDetails() {
         <BackLink />
         <div className="mt-8">
           <ErrorState
+            heading="h1"
             error={loadError}
             title={loadError.code === 'EVENT_NOT_FOUND' ? 'Event not found' : 'This event didn’t load'}
             onRetry={loadError.code === 'EVENT_NOT_FOUND' ? undefined : () => loadEvent()}
@@ -183,12 +225,22 @@ export default function EventDetails() {
 
   const ended = hasEnded(event, now);
   const live = !ended && isHappeningNow(event, now);
+  const ownClub = isOrganizer && user.club_id === event.club_id;
+  const checking = isStudent && attending === null;
+  const attendProps = {
+    ended,
+    full: event.is_full,
+    attending: attending === true,
+    checking,
+    busy: attendBusy,
+    onAttend,
+  };
 
   return (
-    <article className="shell py-10 sm:py-12">
+    <article className="shell py-6 pb-28 sm:py-12 lg:pb-12">
       <BackLink />
 
-      <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
+      <div className="mt-5 grid gap-10 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-16">
         {/* Main column */}
         <div className="animate-rise min-w-0">
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
@@ -199,12 +251,12 @@ export default function EventDetails() {
             <span aria-hidden="true" className="text-ink-3">
               ·
             </span>
-            <Link to={`/?club=${event.club_id}`} className="link">
+            <Link to={`/?club=${event.club_id}`} className="link inline-block py-1">
               {event.club_name}
             </Link>
           </p>
 
-          <h1 className="mt-4 text-[2.4rem] leading-[1.05] sm:text-[3.4rem]">{event.title}</h1>
+          <h1 className="mt-3 text-[2.1rem] leading-[1.05] sm:text-[3.4rem]">{event.title}</h1>
 
           {ended && <p className="mt-4 font-medium text-ink-2">This event has ended.</p>}
           {live && (
@@ -213,24 +265,27 @@ export default function EventDetails() {
             </p>
           )}
 
-          <dl className="mt-10 grid gap-6 border-y border-rule py-7 sm:grid-cols-3">
+          <dl className="mt-6 grid gap-4 border-y border-rule py-5 sm:mt-10 sm:grid-cols-3 sm:gap-6 sm:py-7">
             <Detail icon={IconCalendar} label="Date">
               {formatLongDate(event.date, now.date)}
             </Detail>
             <Detail icon={IconClock} label="Time">
-              <span className="nums">{timeRange(event)}</span>
+              {timeRange(event)}
             </Detail>
             <Detail icon={IconPin} label="Location">
               {event.location}
             </Detail>
           </dl>
 
-          <section className="mt-10" aria-labelledby="about-heading">
+          <section className="mt-8 sm:mt-10" aria-labelledby="about-heading">
             <h2 id="about-heading" className="text-2xl">
               About this event
             </h2>
             {event.description ? (
-              <p className="mt-4 max-w-[65ch] whitespace-pre-line text-[1.075rem] leading-relaxed text-ink">
+              <p
+                lang={contentLang(event.description)}
+                className="mt-4 max-w-[65ch] whitespace-pre-line text-[1.075rem] leading-relaxed text-ink"
+              >
                 {event.description}
               </p>
             ) : (
@@ -259,60 +314,102 @@ export default function EventDetails() {
               isFull={event.is_full}
             />
 
-            <div className="mt-6 grid gap-3">
-              <AttendButton
-                ended={ended}
-                full={event.is_full}
-                attending={attending}
-                busy={attendBusy}
-                isOrganizer={isOrganizer}
-                onAttend={onAttend}
-              />
-              {attendResult && <Notice tone={attendResult.tone}>{attendResult.text}</Notice>}
+            {isOrganizer ? (
+              <div className="mt-6 grid gap-3">
+                {ownClub ? (
+                  <>
+                    <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-primary w-full">
+                      Edit event
+                    </Link>
+                    <Link to="/dashboard" className="btn btn-secondary w-full">
+                      Manage in club dashboard
+                    </Link>
+                  </>
+                ) : (
+                  <p className="text-sm text-ink-2">Attending is available on student accounts.</p>
+                )}
+              </div>
+            ) : (
+              <div className="mt-6 grid gap-3">
+                {/* On small screens this button lives in the bar pinned to the bottom. */}
+                <div className="hidden lg:block">
+                  <AttendButton {...attendProps} />
+                </div>
+                <div aria-live="polite">
+                  {attendResult && <Notice tone={attendResult.tone}>{attendResult.text}</Notice>}
+                </div>
+                {attending === true && !ended && (
+                  <button type="button" className="btn btn-quiet w-full" onClick={() => setConfirmCancel(true)}>
+                    Cancel my registration
+                  </button>
+                )}
 
-              {!isOrganizer && !ended && (
-                <button
-                  type="button"
-                  className="btn btn-secondary w-full"
-                  onClick={onAddToCalendar}
-                  disabled={calendarBusy}
-                >
-                  {savedToCalendar ? (
-                    <>
-                      <IconCheck /> Added to Google Calendar
-                    </>
-                  ) : (
-                    <>
-                      <IconCalendar /> Add to Google Calendar
-                    </>
-                  )}
-                  <IconExternal width={15} height={15} className="text-ink-3" />
-                </button>
-              )}
-              {calendarResult && <Notice tone={calendarResult.tone}>{calendarResult.text}</Notice>}
-            </div>
-
-            {!ended && !isOrganizer && (
-              <p className="mt-5 text-sm text-ink-2">
-                Saving to your calendar doesn’t reserve a spot. Use “Attend Event” for that.
-              </p>
-            )}
-            {isOrganizer && (
-              <p className="mt-5 text-sm text-ink-2">
-                Attending and saving to Google Calendar are available on student accounts.
-              </p>
+                {!ended && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary w-full !whitespace-normal"
+                    onClick={onAddToCalendar}
+                    disabled={calendarBusy}
+                  >
+                    {savedToCalendar ? (
+                      <>
+                        <IconCheck /> Open in Google Calendar again
+                      </>
+                    ) : (
+                      <>
+                        <IconCalendar /> Add to Google Calendar
+                      </>
+                    )}
+                    <IconExternal width={15} height={15} className="text-ink-3" />
+                  </button>
+                )}
+                {calendarResult && <Notice tone={calendarResult.tone}>{calendarResult.text}</Notice>}
+                {!ended && attending !== true && (
+                  <p className="text-sm text-ink-2">
+                    Saving to your calendar doesn’t reserve a spot. Use “Attend Event” for that.
+                  </p>
+                )}
+              </div>
             )}
           </div>
         </aside>
       </div>
+
+      {!isOrganizer && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-rule bg-paper px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+          {attendResult && <p className="mb-2 text-center text-sm text-ink-2" aria-hidden="true">{attendResult.text}</p>}
+          <AttendButton {...attendProps} />
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmCancel}
+        title="Give up your spot?"
+        confirmLabel="Cancel registration"
+        cancelLabel="Keep my spot"
+        busy={cancelBusy}
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={onCancelRegistration}
+      >
+        <p>
+          Your place at “{event.title}” will be offered to other students. If you saved it to Google Calendar, remove it
+          there yourself.
+        </p>
+      </ConfirmDialog>
     </article>
   );
 }
 
+/** Returns to wherever the visitor came from, keeping that page's filters and tab. */
 function BackLink() {
+  const from = useLocation().state?.from;
+  const label = from?.startsWith('/my-events') ? 'My events' : from?.startsWith('/dashboard') ? 'Club dashboard' : 'All events';
   return (
-    <Link to="/" className="inline-flex items-center gap-2 text-[0.95rem] text-ink-2 transition-colors hover:text-ink">
-      <IconArrowLeft width={16} height={16} /> All events
+    <Link
+      to={from || '/'}
+      className="inline-flex min-h-11 items-center gap-2 text-[0.95rem] text-ink-2 transition-colors hover:text-ink"
+    >
+      <IconArrowLeft width={16} height={16} /> {label}
     </Link>
   );
 }
@@ -332,7 +429,7 @@ function Detail({ icon: Icon, label, children }) {
  * The button reflects D3's attendance states: NotAttending -> "Attend Event",
  * Attending -> confirmation, Full -> disabled "Event Full", Past -> disabled.
  */
-function AttendButton({ ended, full, attending, busy, isOrganizer, onAttend }) {
+function AttendButton({ ended, full, attending, checking, busy, onAttend }) {
   if (attending) {
     return (
       <p className="flex min-h-11 items-center justify-center gap-2 rounded-md bg-moss-soft px-4 font-semibold text-moss">
@@ -340,30 +437,18 @@ function AttendButton({ ended, full, attending, busy, isOrganizer, onAttend }) {
       </p>
     );
   }
-  if (ended) {
-    return (
-      <button type="button" className="btn btn-primary w-full" disabled>
-        Registration closed
-      </button>
-    );
-  }
-  if (full) {
-    return (
-      <button type="button" className="btn btn-primary w-full" disabled>
-        Event Full
-      </button>
-    );
-  }
-  if (isOrganizer) {
-    return (
-      <button type="button" className="btn btn-primary w-full" disabled>
-        Attend Event
-      </button>
-    );
-  }
+  const label = ended
+    ? 'Registration closed'
+    : checking
+      ? 'Checking your registration…'
+      : full
+        ? 'Event Full'
+        : busy
+          ? 'Saving your spot…'
+          : 'Attend Event';
   return (
-    <button type="button" className="btn btn-primary w-full" onClick={onAttend} disabled={busy}>
-      {busy ? 'Saving your spot…' : 'Attend Event'}
+    <button type="button" className="btn btn-primary w-full" onClick={onAttend} disabled={ended || checking || full || busy}>
+      {label}
     </button>
   );
 }

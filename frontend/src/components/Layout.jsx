@@ -41,8 +41,14 @@ function Header() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Close the mobile menu after navigating.
-  useEffect(() => setMenuOpen(false), [location.pathname]);
+  // Close the mobile menu after navigating, and on Escape.
+  useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event) => event.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   // A full load, not navigate(): otherwise the route guard of the page being left redirects
   // to /login?next=... first, and the next user to log in would be sent to that page.
@@ -56,7 +62,7 @@ function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur-[2px]">
       <div className="shell flex h-16 items-center gap-6">
-        <Link to="/" className="flex items-baseline gap-2" aria-label="UniPulse, all events">
+        <Link to="/" className="flex min-h-11 items-center gap-2" aria-label="UniPulse, all events">
           <span className="font-serif text-[1.6rem] italic leading-none tracking-tight text-ink">UniPulse</span>
         </Link>
 
@@ -104,7 +110,11 @@ function Header() {
 
       {menuOpen && (
         <div id="mobile-menu" className="animate-fade border-t border-rule bg-paper md:hidden">
-          <nav aria-label="Main" className="shell flex flex-col py-3">
+          <nav
+            aria-label="Main"
+            className="shell flex flex-col py-3"
+            onClick={(event) => event.target.closest('a') && setMenuOpen(false)}
+          >
             {items.map((item) => (
               <NavLink
                 key={item.to}

@@ -40,10 +40,10 @@ export function EmptyState({ title, children, action }) {
   );
 }
 
-export function ErrorState({ error, onRetry, title = 'That didn’t load' }) {
+export function ErrorState({ error, onRetry, title = 'That didn’t load', heading: Heading = 'h2' }) {
   return (
     <div role="alert" className="animate-fade border-y border-rule py-14 text-center">
-      <p className="font-serif text-2xl text-ink">{title}</p>
+      <Heading className="text-2xl text-ink">{title}</Heading>
       <p className="mx-auto mt-2 max-w-md text-ink-2">{errorMessage(error)}</p>
       {onRetry && (
         <button type="button" className="btn btn-secondary mt-6" onClick={onRetry}>

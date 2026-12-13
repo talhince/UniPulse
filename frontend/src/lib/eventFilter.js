@@ -10,14 +10,17 @@ export class EventFilter {
   /**
    * @param {{ date?: string|null, category?: string|null, clubId?: number|null }} [criteria]
    */
-  constructor({ date = null, category = null, clubId = null } = {}) {
+  constructor({ date = null, category = null, clubId = null, query = '', until = null } = {}) {
+    this.query = query.trim().toLocaleLowerCase('tr-TR');
+    this.until = until; // last date included, for "This week"
+
     this.date = date || null; // 'YYYY-MM-DD'
     this.category = category || null; // one of CATEGORIES
     this.clubId = clubId ? Number(clubId) : null;
   }
 
   get isActive() {
-    return Boolean(this.date || this.category || this.clubId);
+    return Boolean(this.date || this.category || this.clubId || this.query || this.until);
   }
 
   /** @param {Array<object>} events */
@@ -26,7 +29,12 @@ export class EventFilter {
       (event) =>
         (!this.date || event.date === this.date) &&
         (!this.category || event.category === this.category) &&
-        (!this.clubId || event.club_id === this.clubId),
+        (!this.clubId || event.club_id === this.clubId) &&
+        (!this.until || event.date <= this.until) &&
+        (!this.query ||
+          [event.title, event.description, event.club_name, event.location].some((text) =>
+            text?.toLocaleLowerCase('tr-TR').includes(this.query),
+          )),
     );
   }
 }
