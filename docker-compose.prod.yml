@@ -1,0 +1,51 @@
+# Production stack. Guide: deploy/README.md
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Only Cloudflare Tunnel is reachable from the internet; the database publishes no port.
+name: unipulse-prod
+
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: unipulse_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env.prod}
+      POSTGRES_DB: unipulse_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U unipulse_user -d unipulse_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://unipulse_user:${POSTGRES_PASSWORD}@db:5432/unipulse_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set it in .env.prod}
+      APP_TIMEZONE: Europe/Istanbul
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80" # local check on the server only
+    depends_on:
+      - api
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set it in .env.prod}
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
