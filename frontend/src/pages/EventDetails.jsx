@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { calendarApi, eventApi, registrationApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
@@ -56,6 +57,7 @@ function Details({ id }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { isLoggedIn, isStudent, isOrganizer, isAdmin, user } = useAuth();
+  const { lang, t } = useLanguage();
   const [showPeople, setShowPeople] = useState(false);
   const myClubs = useMyClubs();
 
@@ -74,7 +76,7 @@ function Details({ id }) {
   const [calendarBusy, setCalendarBusy] = useState(false);
   const [calendarResult, setCalendarResult] = useState(null);
 
-  useDocumentTitle(event?.title ?? 'Event');
+  useDocumentTitle(event?.title ?? t('details.pageTitle'));
 
   const loadEvent = useCallback(
     async (signal) => {
@@ -133,7 +135,7 @@ function Details({ id }) {
       const { participant_count } = await registrationApi.attend(id);
       setEvent((e) => ({ ...e, participant_count, is_full: participant_count >= e.capacity }));
       setAttending(true);
-      setAttendResult({ tone: 'success', text: 'You’re registered! The event is now in My events.' });
+      setAttendResult({ tone: 'success', text: t('details.registeredSuccess') });
     } catch (err) {
       if (err.code === 'ALREADY_REGISTERED') setAttending(true);
       if (err.code === 'EVENT_FULL') setEvent((e) => ({ ...e, is_full: true }));
@@ -142,7 +144,7 @@ function Details({ id }) {
     } finally {
       setAttendBusy(false);
     }
-  }, [id, loadEvent]);
+  }, [id, loadEvent, t]);
 
   const onAttend = () => {
     // D3: attend [not logged in] / redirect to login
@@ -168,7 +170,7 @@ function Details({ id }) {
       const { participant_count } = await registrationApi.cancel(id);
       setEvent((e) => ({ ...e, participant_count, is_full: participant_count >= e.capacity }));
       setAttending(false);
-      setAttendResult({ tone: 'info', text: 'Your spot was released. You can register again while places remain.' });
+      setAttendResult({ tone: 'info', text: t('details.spotReleased') });
     } catch (err) {
       if (err.code === 'NOT_REGISTERED') setAttending(false);
       setAttendResult({ tone: 'error', text: errorMessage(err) });
@@ -192,7 +194,7 @@ function Details({ id }) {
       setSavedToCalendar(true);
       setCalendarResult({
         tone: 'info',
-        text: 'Google Calendar opened in a new tab. Press “Save” there to keep the event in your calendar.',
+        text: t('details.calendarOpened'),
       });
     } catch (err) {
       setCalendarResult({ tone: 'error', text: errorMessage(err) });
@@ -210,7 +212,7 @@ function Details({ id }) {
           <ErrorState
             heading="h1"
             error={loadError}
-            title={loadError.code === 'EVENT_NOT_FOUND' ? 'Event not found' : 'This event didn’t load'}
+            title={loadError.code === 'EVENT_NOT_FOUND' ? t('details.notFound') : t('details.loadError')}
             onRetry={loadError.code === 'EVENT_NOT_FOUND' ? undefined : () => loadEvent()}
           />
         </div>
@@ -223,7 +225,7 @@ function Details({ id }) {
       <div className="shell py-12">
         <BackLink />
         <div className="mt-16">
-          <Spinner label="Loading event" />
+          <Spinner label={t('details.loading')} />
         </div>
       </div>
     );
@@ -255,7 +257,7 @@ function Details({ id }) {
           target="_blank"
           rel="noreferrer"
           className="animate-fade mt-3 block overflow-hidden rounded-lg"
-          aria-label={`Open the full poster for ${event.title} in a new tab`}
+          aria-label={t('details.posterAria', { title: event.title })}
         >
           <Poster src={posterSrc(event)} className="aspect-[4/3] sm:aspect-[21/9]" />
         </a>
@@ -267,7 +269,7 @@ function Details({ id }) {
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
             <span className="inline-flex items-center gap-2">
               <span className={`cat-dot cat-${categoryTone(event.category)}`} aria-hidden="true" />
-              {categoryLabel(event.category)}
+              {categoryLabel(event.category, lang)}
             </span>
             <span aria-hidden="true" className="text-ink-3">
               ·
@@ -280,32 +282,32 @@ function Details({ id }) {
           <h1 className="mt-3 text-[2.1rem] leading-[1.05] sm:text-[3.4rem]">{event.title}</h1>
 
           {cancelled && (
-            <Notice tone="error" title="This event was cancelled" className="mt-4">
-              It will not take place, and registration is closed.
+            <Notice tone="error" title={t('details.cancelledTitle')} className="mt-4">
+              {t('details.cancelledBody')}
             </Notice>
           )}
-          {ended && <p className="mt-4 font-medium text-ink-2">This event has ended.</p>}
+          {ended && <p className="mt-4 font-medium text-ink-2">{t('details.ended')}</p>}
           {live && !cancelled && (
             <p className="mt-4 inline-flex items-center gap-2 font-medium text-moss">
-              <span className="live-dot" aria-hidden="true" /> Happening now
+              <span className="live-dot" aria-hidden="true" /> {t('common.happeningNow')}
             </p>
           )}
 
           <dl className="mt-6 grid gap-4 border-y border-rule py-5 sm:mt-10 sm:grid-cols-3 sm:gap-6 sm:py-7">
-            <Detail icon={IconCalendar} label="Date">
-              {formatLongDate(event.date, now.date)}
+            <Detail icon={IconCalendar} label={t('details.date')}>
+              {formatLongDate(event.date, now.date, lang)}
             </Detail>
-            <Detail icon={IconClock} label="Time">
+            <Detail icon={IconClock} label={t('details.time')}>
               {timeRange(event)}
             </Detail>
-            <Detail icon={IconPin} label="Location">
+            <Detail icon={IconPin} label={t('details.location')}>
               {event.location}
             </Detail>
           </dl>
 
           <section className="mt-8 sm:mt-10" aria-labelledby="about-heading">
             <h2 id="about-heading" className="text-2xl">
-              About this event
+              {t('details.about')}
             </h2>
             {event.description ? (
               <p
@@ -315,21 +317,21 @@ function Details({ id }) {
                 {event.description}
               </p>
             ) : (
-              <p className="mt-4 text-ink-2">The organizer hasn’t added a description yet.</p>
+              <p className="mt-4 text-ink-2">{t('details.noDesc')}</p>
             )}
           </section>
         </div>
 
         {/* Action panel */}
-        <aside aria-label="Attendance" className="animate-rise lg:sticky lg:top-24 lg:self-start" style={{ animationDelay: '60ms' }}>
+        <aside aria-label={t('details.attendanceAria')} className="animate-rise lg:sticky lg:top-24 lg:self-start" style={{ animationDelay: '60ms' }}>
           <div className="rounded-lg border border-rule bg-paper-2/60 p-6">
             <div className="flex items-center justify-between">
               <p className="inline-flex items-center gap-2 font-semibold">
-                <IconUsers className="text-ink-2" /> Participants
+                <IconUsers className="text-ink-2" /> {t('common.participants')}
               </p>
               {!ended && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-ink-2" title="Updates automatically">
-                  <span className="live-dot" aria-hidden="true" /> Live
+                <span className="inline-flex items-center gap-1.5 text-xs text-ink-2" title={t('details.liveTooltip')}>
+                  <span className="live-dot" aria-hidden="true" /> {t('common.live')}
                 </span>
               )}
             </div>
@@ -345,19 +347,19 @@ function Details({ id }) {
                 {canManage ? (
                   <>
                     <button type="button" className="btn btn-secondary w-full" onClick={() => setShowPeople(true)}>
-                      See who registered
+                      {t('details.seeRegistered')}
                     </button>
                     {(isAdmin || !cancelled) && (
                       <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary w-full">
-                        Edit event
+                        {t('details.editEvent')}
                       </Link>
                     )}
                     <Link to={isAdmin ? '/admin' : '/dashboard'} className="btn btn-quiet w-full">
-                      {isAdmin ? 'Manage in admin panel' : 'Manage in club dashboard'}
+                      {isAdmin ? t('details.manageAdmin') : t('details.manageDashboard')}
                     </Link>
                   </>
                 ) : (
-                  !canAttendHere && <p className="text-sm text-ink-2">Attending is available on student accounts.</p>
+                  !canAttendHere && <p className="text-sm text-ink-2">{t('details.studentOnlyNote')}</p>
                 )}
               </div>
             )}
@@ -373,7 +375,7 @@ function Details({ id }) {
                 </div>
                 {attending === true && !ended && (
                   <button type="button" className="btn btn-quiet w-full" onClick={() => setConfirmCancel(true)}>
-                    Cancel my registration
+                    {t('details.cancelMyReg')}
                   </button>
                 )}
 
@@ -386,11 +388,11 @@ function Details({ id }) {
                   >
                     {savedToCalendar ? (
                       <>
-                        <IconCheck /> Open in Google Calendar again
+                        <IconCheck /> {t('details.openCalendarAgain')}
                       </>
                     ) : (
                       <>
-                        <IconCalendar /> Add to Google Calendar
+                        <IconCalendar /> {t('details.addToCalendar')}
                       </>
                     )}
                     <IconExternal width={15} height={15} className="text-ink-3" />
@@ -398,9 +400,7 @@ function Details({ id }) {
                 )}
                 {calendarResult && <Notice tone={calendarResult.tone}>{calendarResult.text}</Notice>}
                 {!ended && attending !== true && (
-                  <p className="text-sm text-ink-2">
-                    Saving to your calendar doesn’t reserve a spot. Use “Attend Event” for that.
-                  </p>
+                  <p className="text-sm text-ink-2">{t('details.calendarDisclaimer')}</p>
                 )}
               </div>
             )}
@@ -419,17 +419,14 @@ function Details({ id }) {
 
       <ConfirmDialog
         open={confirmCancel}
-        title="Give up your spot?"
-        confirmLabel="Cancel registration"
-        cancelLabel="Keep my spot"
+        title={t('details.cancelDialogTitle')}
+        confirmLabel={t('details.cancelDialogConfirm')}
+        cancelLabel={t('details.cancelDialogCancel')}
         busy={cancelBusy}
         onCancel={() => setConfirmCancel(false)}
         onConfirm={onCancelRegistration}
       >
-        <p>
-          Your place at “{event.title}” will be offered to other students. If you saved it to Google Calendar, remove it
-          there yourself.
-        </p>
+        <p>{t('details.cancelDialogBody', { title: event.title })}</p>
       </ConfirmDialog>
     </article>
   );
@@ -437,14 +434,15 @@ function Details({ id }) {
 
 /** Returns to wherever the visitor came from, keeping that page's filters and tab. */
 function BackLink() {
+  const { t } = useLanguage();
   const from = useLocation().state?.from;
   const label = from?.startsWith('/my-events')
-    ? 'My events'
+    ? t('nav.myEvents')
     : from?.startsWith('/dashboard')
-      ? 'Club dashboard'
+      ? t('nav.dashboard')
       : from?.startsWith('/admin')
-        ? 'Admin panel'
-        : 'All events';
+        ? t('nav.admin')
+        : t('details.backAll');
   return (
     <Link
       to={from || '/'}
@@ -471,22 +469,23 @@ function Detail({ icon: Icon, label, children }) {
  * Attending -> confirmation, Full -> disabled "Event Full", Past -> disabled.
  */
 function AttendButton({ ended, full, attending, checking, busy, onAttend }) {
+  const { t } = useLanguage();
   if (attending) {
     return (
       <p className="flex min-h-11 items-center justify-center gap-2 rounded-md bg-moss-soft px-4 font-semibold text-moss">
-        <IconCheck /> {ended ? 'You attended this event' : 'You’re attending'}
+        <IconCheck /> {ended ? t('details.attendedPast') : t('details.attendingNow')}
       </p>
     );
   }
   const label = ended
-    ? 'Registration closed'
+    ? t('details.regClosed')
     : checking
-      ? 'Checking your registration…'
+      ? t('details.checkingReg')
       : full
-        ? 'Event Full'
+        ? t('details.eventFull')
         : busy
-          ? 'Saving your spot…'
-          : 'Attend Event';
+          ? t('details.savingSpot')
+          : t('details.attendBtn');
   return (
     <button type="button" className="btn btn-primary w-full" onClick={onAttend} disabled={ended || checking || full || busy}>
       {label}

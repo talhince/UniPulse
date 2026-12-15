@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { registrationApi } from '../api/services.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { EventCard } from '../components/EventCard.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { Tabs } from '../components/Tabs.jsx';
@@ -11,7 +12,8 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 /** My Events with Upcoming & Past tabs (D3 "View my events"). */
 export default function MyEvents() {
-  useDocumentTitle('My events');
+  const { lang, t } = useLanguage();
+  useDocumentTitle(t('myEvents.title'));
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'past' ? 'past' : 'upcoming';
 
@@ -48,8 +50,8 @@ export default function MyEvents() {
   return (
     <div className="shell pt-10 sm:pt-14">
       <header className="animate-rise">
-        <h1 className="text-[2.75rem] leading-none sm:text-6xl">My events</h1>
-        <p className="mt-4 max-w-xl text-lg text-ink-2">The events you’ve registered for, soonest first.</p>
+        <h1 className="text-[2.75rem] leading-none sm:text-6xl">{t('myEvents.title')}</h1>
+        <p className="mt-4 max-w-xl text-lg text-ink-2">{t('myEvents.subtitle')}</p>
       </header>
 
       {data?.upcoming.some((e) => e.is_cancelled) && (
@@ -57,9 +59,9 @@ export default function MyEvents() {
           {data.upcoming
             .filter((e) => e.is_cancelled)
             .map((event) => (
-              <Notice key={event.event_id} tone="error" title="An event you registered for was cancelled">
-                “<span lang={contentLang(event.title)}>{event.title}</span>” ({formatShortDate(event.date)}) will not
-                take place.
+              <Notice key={event.event_id} tone="error" title={t('myEvents.cancelledUpcomingTitle')}>
+                “<span lang={contentLang(event.title)}>{event.title}</span>” ({formatShortDate(event.date, lang)}){' '}
+                {t('myEvents.cancelledUpcomingBody')}
               </Notice>
             ))}
         </div>
@@ -71,11 +73,11 @@ export default function MyEvents() {
             <Notice
               key={event.notice_id}
               tone="info"
-              title="An event was cancelled"
+              title={t('myEvents.removedTitle')}
               onDismiss={() => dismiss(event.notice_id)}
             >
-              “<span lang={contentLang(event.title)}>{event.title}</span>” ({formatShortDate(event.date)}) was removed by its organizer, so it’s no longer in your
-              list.
+              “<span lang={contentLang(event.title)}>{event.title}</span>” ({formatShortDate(event.date, lang)}){' '}
+              {t('myEvents.removedBody')}
             </Notice>
           ))}
         </div>
@@ -84,12 +86,12 @@ export default function MyEvents() {
       <div className="mt-10">
         <Tabs
           idPrefix="my-events"
-          label="My events"
+          label={t('myEvents.title')}
           active={tab}
           onChange={(id) => setParams(id === 'past' ? { tab: 'past' } : {}, { replace: true })}
           tabs={[
-            { id: 'upcoming', label: 'Upcoming', count: data?.upcoming.length },
-            { id: 'past', label: 'Past', count: data?.past.length },
+            { id: 'upcoming', label: t('myEvents.upcoming'), count: data?.upcoming.length },
+            { id: 'past', label: t('myEvents.past'), count: data?.past.length },
           ]}
         />
       </div>
@@ -97,7 +99,7 @@ export default function MyEvents() {
       <section id="my-events-panel" role="tabpanel" aria-labelledby={`my-events-tab-${tab}`} aria-busy={!data && !error}>
         {error ? (
           <div className="mt-8">
-            <ErrorState error={error} onRetry={() => load()} title="Your events didn’t load" />
+            <ErrorState error={error} onRetry={() => load()} title={t('myEvents.loadError')} />
           </div>
         ) : !data ? (
           <div className="mt-8">
@@ -107,17 +109,17 @@ export default function MyEvents() {
           <div className="mt-8">
             {tab === 'upcoming' ? (
               <EmptyState
-                title="Nothing booked yet"
+                title={t('myEvents.emptyUpcomingTitle')}
                 action={
                   <Link to="/" className="btn btn-primary">
-                    Find an event
+                    {t('myEvents.findEvent')}
                   </Link>
                 }
               >
-                When you attend an event it will appear here.
+                {t('myEvents.emptyUpcomingBody')}
               </EmptyState>
             ) : (
-              <EmptyState title="No past events yet">Events you attended will be kept here.</EmptyState>
+              <EmptyState title={t('myEvents.emptyPastTitle')}>{t('myEvents.emptyPastBody')}</EmptyState>
             )}
           </div>
         ) : (

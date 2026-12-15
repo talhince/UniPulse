@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { clubApi, eventApi, registrationApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { EventCard } from '../components/EventCard.jsx';
 import { EmptyState, ErrorState, CardSkeleton } from '../components/StateViews.jsx';
-import { CATEGORIES, isCategory } from '../lib/categories.js';
+import { CATEGORIES, categoryLabel, isCategory } from '../lib/categories.js';
 import { EventFilter, upcomingOnly } from '../lib/eventFilter.js';
 import { addDays, campusNow, formatLongDate } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
@@ -20,6 +21,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export default function EventFeed() {
   useDocumentTitle(null);
   const { isLoggedIn, isStudent } = useAuth();
+  const { lang, t } = useLanguage();
   const [params, setParams] = useSearchParams();
 
   const [events, setEvents] = useState(null);
@@ -105,33 +107,31 @@ export default function EventFeed() {
     <div className="shell pt-6 sm:pt-14">
       {/* Masthead */}
       <header className="animate-rise">
-        <h1 className="text-3xl leading-none sm:text-6xl">What’s on</h1>
-        <p className="mt-4 hidden max-w-xl text-lg text-ink-2 sm:block">
-          Every upcoming club event on campus. Pick one to see the details and save your spot.
-        </p>
-        <p className="mt-2 text-sm text-ink-2">{formatLongDate(now.date, now.date)}</p>
+        <h1 className="text-3xl leading-none sm:text-6xl">{t('feed.heading')}</h1>
+        <p className="mt-4 hidden max-w-xl text-lg text-ink-2 sm:block">{t('feed.subtitle')}</p>
+        <p className="mt-2 text-sm text-ink-2">{formatLongDate(now.date, now.date, lang)}</p>
         {!isLoggedIn && (
           <p className="mt-3 text-[0.95rem] text-ink-2">
             <Link to="/login?mode=register" className="link">
-              Create a student account
+              {t('feed.createAccountLink')}
             </Link>{' '}
-            to attend events and keep them in your calendar.
+            {t('feed.createAccountSuffix')}
           </p>
         )}
       </header>
 
       {/* Filters */}
-      <section aria-label="Filter events" className="mt-4 border-y border-rule py-3 sm:mt-12 sm:py-5">
+      <section aria-label={t('feed.filterAria')} className="mt-4 border-y border-rule py-3 sm:mt-12 sm:py-5">
         <div className="mb-3 flex gap-2">
           <div className="min-w-0 flex-1 sm:max-w-md">
             <label htmlFor="filter-search" className="sr-only">
-              Search events
+              {t('feed.searchLabel')}
             </label>
             <input
               id="filter-search"
               type="search"
               className="input"
-              placeholder="Search events"
+              placeholder={t('feed.searchLabel')}
               value={query}
               onChange={(e) => setParam('q', e.target.value)}
             />
@@ -143,17 +143,17 @@ export default function EventFeed() {
             aria-controls="more-filters"
             onClick={() => setShowFilters((v) => !v)}
           >
-            Filters{hiddenFilters ? ` (${hiddenFilters})` : ''}
+            {t('feed.filtersBtn')}{hiddenFilters ? ` (${hiddenFilters})` : ''}
           </button>
         </div>
         <div
           ref={chips}
           className="relative -mx-1 flex gap-2 overflow-x-auto px-1 py-1.5 max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)]"
           role="group"
-          aria-label="Category"
+          aria-label={t('feed.categoryAria')}
         >
           <button type="button" className="chip" aria-pressed={!category} onClick={() => setParam('category', null)}>
-            All
+            {t('feed.all')}
           </button>
           {CATEGORIES.map((c) => (
             <button
@@ -164,7 +164,7 @@ export default function EventFeed() {
               onClick={() => setParam('category', category === c.value ? null : c.value)}
             >
               <span className={`cat-dot cat-${c.tone}`} aria-hidden="true" />
-              {c.label}
+              {categoryLabel(c.value, lang)}
             </button>
           ))}
         </div>
@@ -175,7 +175,7 @@ export default function EventFeed() {
         >
           <div>
             <label htmlFor="filter-date" className="label">
-              Date
+              {t('feed.date')}
             </label>
             <input
               id="filter-date"
@@ -188,7 +188,7 @@ export default function EventFeed() {
           </div>
           <div>
             <label htmlFor="filter-club" className="label">
-              Club
+              {t('feed.club')}
             </label>
             <select
               id="filter-club"
@@ -196,7 +196,7 @@ export default function EventFeed() {
               value={clubId || ''}
               onChange={(e) => setParam('club', e.target.value)}
             >
-              <option value="">All clubs</option>
+              <option value="">{t('feed.allClubs')}</option>
               {clubs.map((club) => (
                 <option key={club.club_id} value={club.club_id}>
                   {club.name}
@@ -205,11 +205,11 @@ export default function EventFeed() {
             </select>
           </div>
           <button type="button" className="chip justify-self-start sm:!min-h-11" aria-pressed={thisWeek} onClick={() => setParam('week', thisWeek ? null : '1')}>
-            This week
+            {t('feed.thisWeek')}
           </button>
           {filter.isActive && (
             <button type="button" className="btn btn-quiet justify-self-start" onClick={() => setParams({}, { replace: true })}>
-              Clear filters
+              {t('feed.clearFilters')}
             </button>
           )}
         </div>
@@ -219,7 +219,7 @@ export default function EventFeed() {
       <section aria-live="polite" aria-busy={events === null} className="mt-2">
         {error && events === null ? (
           <div className="mt-8">
-            <ErrorState error={error} onRetry={() => load()} title="The events didn’t load" />
+            <ErrorState error={error} onRetry={() => load()} title={t('feed.loadError')} />
           </div>
         ) : events === null ? (
           <div className="mt-8">
@@ -229,26 +229,26 @@ export default function EventFeed() {
           <div className="mt-8">
             {filter.isActive ? (
               <EmptyState
-                title="Nothing matches those filters"
+                title={t('feed.noMatchTitle')}
                 action={
                   <button type="button" className="btn btn-secondary" onClick={() => setParams({}, { replace: true })}>
-                    Clear filters
+                    {t('feed.clearFilters')}
                   </button>
                 }
               >
-                Try another date, category or club.
+                {t('feed.noMatchBody')}
               </EmptyState>
             ) : (
-              <EmptyState title="A quiet week on campus">
-                No upcoming events yet. Clubs publish new ones all the time, so check back soon.
-              </EmptyState>
+              <EmptyState title={t('feed.emptyTitle')}>{t('feed.emptyBody')}</EmptyState>
             )}
           </div>
         ) : (
           <>
             <p className="py-4 text-sm text-ink-2">
-              {visible.length} {visible.length === 1 ? 'event' : 'events'}
-              {filter.isActive ? ' match your filters' : ' coming up'}
+              {t(filter.isActive ? 'feed.countMatch' : 'feed.countUpcoming', {
+                count: visible.length,
+                unit: visible.length === 1 ? t('feed.eventSingular') : t('feed.eventPlural'),
+              })}
             </p>
             <ul className="animate-rise grid gap-5 md:grid-cols-2">
               {visible.map((event) => (

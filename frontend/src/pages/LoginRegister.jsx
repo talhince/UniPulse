@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { authApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { Field } from '../components/Field.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { PrivacyNotice } from '../components/PrivacyNotice.jsx';
@@ -12,9 +13,9 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
 /* Password rule from the SRS/D3 and backend security.py: an uppercase letter, a lowercase letter and a number. */
 const PASSWORD_RULES = [
-  { id: 'upper', label: 'One uppercase letter', test: (v) => /[A-Z]/.test(v) },
-  { id: 'lower', label: 'One lowercase letter', test: (v) => /[a-z]/.test(v) },
-  { id: 'digit', label: 'One number', test: (v) => /\d/.test(v) },
+  { id: 'upper', labelKey: 'register.ruleUpper', test: (v) => /[A-Z]/.test(v) },
+  { id: 'lower', labelKey: 'register.ruleLower', test: (v) => /[a-z]/.test(v) },
+  { id: 'digit', labelKey: 'register.ruleDigit', test: (v) => /\d/.test(v) },
 ];
 const MAX_PASSWORD_BYTES = 72; // bcrypt limit enforced by the backend
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -31,9 +32,10 @@ export default function LoginRegister() {
   const mode = params.get('mode') === 'register' ? 'register' : 'login';
   const next = safeNext(params.get('next'));
   const { isLoggedIn, role, endedReason, clearEndedReason } = useAuth();
+  const { t } = useLanguage();
   const [registeredEmail, setRegisteredEmail] = useState(null);
 
-  useDocumentTitle(mode === 'register' ? 'Create an account' : 'Log in');
+  useDocumentTitle(mode === 'register' ? t('login.registerTitle') : t('login.title'));
 
   const switchMode = (nextMode) => {
     const copy = new URLSearchParams(params);
@@ -51,30 +53,28 @@ export default function LoginRegister() {
       {/* Quiet editorial side: what UniPulse is, in a sentence or two. */}
       <section className="order-2 md:order-1 md:pt-6">
         <h1 className="max-w-lg text-balance text-[2.6rem] leading-[1.05] sm:text-5xl lg:text-[3.6rem]">
-          Every club event on campus, <em className="text-accent">in one quiet place.</em>
+          {t('login.heroStart')}
+          <em className="text-accent">{t('login.heroEmphasis')}</em>
         </h1>
-        <p className="mt-6 max-w-md text-pretty text-lg text-ink-2">
-          No more digging through group chats and posters. Find what’s on, save your spot and keep it in your
-          calendar.
-        </p>
+        <p className="mt-6 max-w-md text-pretty text-lg text-ink-2">{t('login.heroBody')}</p>
         <dl className="mt-10 grid max-w-md gap-5 border-t border-rule pt-8 text-[0.95rem]">
           <div className="grid grid-cols-[6.5rem_1fr] gap-4">
-            <dt className="font-semibold">Students</dt>
-            <dd className="text-ink-2">Browse and filter events, attend, add them to Google Calendar, play the daily Wordle.</dd>
+            <dt className="font-semibold">{t('login.studentsLabel')}</dt>
+            <dd className="text-ink-2">{t('login.studentsDesc')}</dd>
           </div>
           <div className="grid grid-cols-[6.5rem_1fr] gap-4">
-            <dt className="font-semibold">Organizers</dt>
-            <dd className="text-ink-2">Publish and edit your club’s events and follow attendance live.</dd>
+            <dt className="font-semibold">{t('login.organizersLabel')}</dt>
+            <dd className="text-ink-2">{t('login.organizersDesc')}</dd>
           </div>
         </dl>
         <Link to="/" className="link mt-8 inline-flex min-h-11 items-center text-[0.95rem]">
-          Browse events without an account
+          {t('login.browseGuest')}
         </Link>
       </section>
 
-      <section className="order-1 md:order-2" aria-label="Account">
+      <section className="order-1 md:order-2" aria-label={t('login.accountAria')}>
         <div className="rounded-lg border border-rule bg-paper-2/60 p-6 sm:p-8">
-          <div role="tablist" aria-label="Account" className="mb-7 flex border-b border-rule">
+          <div role="tablist" aria-label={t('login.accountAria')} className="mb-7 flex border-b border-rule">
             <button
               type="button"
               role="tab"
@@ -82,7 +82,7 @@ export default function LoginRegister() {
               className="tab"
               onClick={() => switchMode('login')}
             >
-              Log in
+              {t('login.tabLogin')}
             </button>
             <button
               type="button"
@@ -91,7 +91,7 @@ export default function LoginRegister() {
               className="tab"
               onClick={() => switchMode('register')}
             >
-              Create account
+              {t('login.tabRegister')}
             </button>
           </div>
 
@@ -123,6 +123,7 @@ export default function LoginRegister() {
 
 function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismissExpired }) {
   const { login } = useAuth();
+  const { t } = useLanguage();
   const navigate = useNavigate();
   // D3: "Choose Student or Organizer and enter email + password".
   const [accountType, setAccountType] = useState('STUDENT');
@@ -151,9 +152,9 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
       if (error.code === 'ROLE_MISMATCH' && error.fields.actualRole === 'ADMIN') {
         setFormError(
           <>
-            This is an admin account.{' '}
+            {t('login.adminAccountPrefix')}
             <Link to="/admin" className="link">
-              Use the admin sign-in page
+              {t('login.adminAccountLink')}
             </Link>
             .
           </>,
@@ -161,7 +162,7 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
       } else if (error.code === 'ROLE_MISMATCH') {
         const actual = error.fields.actualRole === 'ORGANIZER' ? 'ORGANIZER' : 'STUDENT';
         setSuggestedRole(actual);
-        setFormError(actual === 'ORGANIZER' ? 'This is an organizer account.' : 'This is a student account.');
+        setFormError(actual === 'ORGANIZER' ? t('login.isOrganizerAccount') : t('login.isStudentAccount'));
       } else {
         setFormError(errorMessage(error));
         setErrors(fieldErrors(error));
@@ -175,8 +176,8 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
   const onSubmit = async (event) => {
     event.preventDefault();
     const nextErrors = {};
-    if (!EMAIL_RE.test(email.trim())) nextErrors.email = 'Enter the email address you registered with.';
-    if (!password) nextErrors.password = 'Enter your password.';
+    if (!EMAIL_RE.test(email.trim())) nextErrors.email = t('login.errEmail');
+    if (!password) nextErrors.password = t('login.errPassword');
     setErrors(nextErrors);
     setFormError(null);
     if (Object.keys(nextErrors).length) {
@@ -188,27 +189,25 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
 
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5">
-      <h2 className="sr-only">
-        Log in
-      </h2>
+      <h2 className="sr-only">{t('login.tabLogin')}</h2>
 
       {sessionExpired && (
         <Notice tone="info" onDismiss={onDismissExpired}>
-          Your session has expired. Please log in again.
+          {t('login.sessionExpired')}
         </Notice>
       )}
       {justRegistered && (
-        <Notice tone="success" title="Account created">
-          Log in with your new password to continue.
+        <Notice tone="success" title={t('login.accountCreatedTitle')}>
+          {t('login.accountCreatedBody')}
         </Notice>
       )}
 
       <fieldset>
-        <legend className="label">I’m logging in as</legend>
+        <legend className="label">{t('login.loggingInAs')}</legend>
         <div className="grid grid-cols-2 rounded-md border border-rule-strong p-1">
           {[
-            { value: 'STUDENT', label: 'Student' },
-            { value: 'ORGANIZER', label: 'Organizer' },
+            { value: 'STUDENT', label: t('role.STUDENT') },
+            { value: 'ORGANIZER', label: t('role.ORGANIZER') },
           ].map((option) => (
             <label
               key={option.value}
@@ -230,7 +229,7 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
         </div>
       </fieldset>
 
-      <Field label="Email" error={errors.email}>
+      <Field label={t('login.email')} error={errors.email}>
         <input
           className="input"
           type="email"
@@ -238,11 +237,11 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
           inputMode="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="name@university.edu"
+          placeholder={t('login.emailPlaceholder')}
         />
       </Field>
 
-      <Field label="Password" error={errors.password}>
+      <Field label={t('login.password')} error={errors.password}>
         <input
           className="input"
           type="password"
@@ -265,21 +264,17 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
                 logIn(suggestedRole);
               }}
             >
-              Continue as {suggestedRole === 'ORGANIZER' ? 'organizer' : 'student'}
+              {suggestedRole === 'ORGANIZER' ? t('login.continueAsOrganizer') : t('login.continueAsStudent')}
             </button>
           )}
         </Notice>
       )}
 
       <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-        {busy ? 'Logging in…' : 'Log in'}
+        {busy ? t('login.loggingIn') : t('login.tabLogin')}
       </button>
 
-      {accountType === 'ORGANIZER' && (
-        <p className="text-sm text-ink-2">
-          Organizer accounts are created by the UniPulse team for each club. They can’t be registered here.
-        </p>
-      )}
+      {accountType === 'ORGANIZER' && <p className="text-sm text-ink-2">{t('login.organizerNote')}</p>}
     </form>
   );
 }
@@ -288,6 +283,7 @@ function LoginForm({ next, initialEmail, justRegistered, sessionExpired, onDismi
 
 function RegisterForm({ onRegistered }) {
   const { login } = useAuth();
+  const { t } = useLanguage();
   const formRef = useRef(null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -301,13 +297,12 @@ function RegisterForm({ onRegistered }) {
   const validate = () => {
     const out = {};
     const name = fullName.trim();
-    if (!name) out.full_name = 'Enter your full name.';
-    else if (name.length > 120) out.full_name = 'Keep your name under 120 characters.';
-    if (!EMAIL_RE.test(email.trim())) out.email = 'Enter a valid email address.';
-    if (!PASSWORD_RULES.every((rule) => rule.test(password)))
-      out.password = 'Your password needs an uppercase letter, a lowercase letter and a number.';
-    else if (byteLength(password) > MAX_PASSWORD_BYTES) out.password = 'Your password is too long (72 bytes maximum).';
-    if (!kvkk) out.kvkk_accepted = 'Please read and accept the privacy notice to create an account.';
+    if (!name) out.full_name = t('register.errNameEmpty');
+    else if (name.length > 120) out.full_name = t('register.errNameLong');
+    if (!EMAIL_RE.test(email.trim())) out.email = t('register.errEmail');
+    if (!PASSWORD_RULES.every((rule) => rule.test(password))) out.password = t('register.errPasswordRules');
+    else if (byteLength(password) > MAX_PASSWORD_BYTES) out.password = t('register.errPasswordLong');
+    if (!kvkk) out.kvkk_accepted = t('register.errKvkk');
     return out;
   };
 
@@ -337,12 +332,10 @@ function RegisterForm({ onRegistered }) {
 
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="space-y-5">
-      <h2 className="sr-only">
-        Create a student account
-      </h2>
-      <p className="text-[0.95rem] text-ink-2">Student accounts only. It takes less than a minute.</p>
+      <h2 className="sr-only">{t('register.heading')}</h2>
+      <p className="text-[0.95rem] text-ink-2">{t('register.subtitle')}</p>
 
-      <Field label="Full name" error={errors.full_name}>
+      <Field label={t('register.fullName')} error={errors.full_name}>
         <input
           className="input"
           type="text"
@@ -353,7 +346,7 @@ function RegisterForm({ onRegistered }) {
         />
       </Field>
 
-      <Field label="Email" error={errors.email}>
+      <Field label={t('login.email')} error={errors.email}>
         <input
           className="input"
           type="email"
@@ -361,12 +354,12 @@ function RegisterForm({ onRegistered }) {
           inputMode="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="name@university.edu"
+          placeholder={t('login.emailPlaceholder')}
         />
       </Field>
 
       <div>
-        <Field label="Password" error={errors.password}>
+        <Field label={t('login.password')} error={errors.password}>
           <input
             className="input"
             type="password"
@@ -376,7 +369,7 @@ function RegisterForm({ onRegistered }) {
           />
         </Field>
         {/* Live checklist for the password rule (D3 "Check Password Rules"). */}
-        <ul className="mt-3 grid gap-1.5 text-sm" aria-label="Password requirements">
+        <ul className="mt-3 grid gap-1.5 text-sm" aria-label={t('register.rulesAria')}>
           {PASSWORD_RULES.map((rule) => {
             const ok = rule.test(password);
             return (
@@ -387,8 +380,8 @@ function RegisterForm({ onRegistered }) {
                 >
                   {ok && <IconCheck width={11} height={11} strokeWidth={2.4} />}
                 </span>
-                {rule.label}
-                <span className="sr-only">{ok ? ' (done)' : ' (missing)'}</span>
+                {t(rule.labelKey)}
+                <span className="sr-only">{ok ? t('register.ruleDone') : t('register.ruleMissing')}</span>
               </li>
             );
           })}
@@ -406,11 +399,11 @@ function RegisterForm({ onRegistered }) {
             aria-describedby={errors.kvkk_accepted ? 'kvkk-error' : undefined}
           />
           <span>
-            I have read and accept the{' '}
+            {t('register.kvkkPrefix')}
             <button type="button" className="link" onClick={() => setShowPrivacy(true)}>
-              privacy notice (KVKK)
+              {t('register.kvkkLink')}
             </button>
-            .
+            {t('register.kvkkSuffix')}
           </span>
         </label>
         {errors.kvkk_accepted && (
@@ -423,7 +416,7 @@ function RegisterForm({ onRegistered }) {
       {formError && <Notice tone="error">{formError}</Notice>}
 
       <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-        {busy ? 'Creating account…' : 'Create account'}
+        {busy ? t('register.creating') : t('register.submit')}
       </button>
 
       <PrivacyNotice
