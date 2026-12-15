@@ -196,6 +196,12 @@ export const DICTIONARY = {
     'details.eventFull': 'Event Full',
     'details.savingSpot': 'Saving your spot…',
     'details.attendBtn': 'Attend Event',
+    'details.conflictTitle': 'Schedule conflict',
+    'details.conflictSingle': 'This overlaps with “{title}” ({time}), which you’re already attending.',
+    'details.conflictMany': 'This overlaps with {count} events you’re already attending on the same day.',
+    'details.conflictDialogTitle': 'This event overlaps with your schedule',
+    'details.conflictDialogBody': 'You are already registered for another event at this time:',
+    'details.conflictDialogConfirm': 'Attend anyway',
     'calendar.organisedBy': 'Organised by {club} · via UniPulse',
 
     // MyEvents
@@ -213,6 +219,8 @@ export const DICTIONARY = {
     'myEvents.findEvent': 'Find an event',
     'myEvents.emptyPastTitle': 'No past events yet',
     'myEvents.emptyPastBody': 'Events you attended will be kept here.',
+    'myEvents.conflictTitle': 'Schedule conflict',
+    'myEvents.conflictPair': '“{a}” ({timeA}) and “{b}” ({timeB}) overlap on {date}.',
 
     // LoginRegister
     'login.title': 'Log in',
@@ -622,6 +630,12 @@ export const DICTIONARY = {
     'details.eventFull': 'Kontenjan Dolu',
     'details.savingSpot': 'Kaydediliyor…',
     'details.attendBtn': 'Etkinliğe Katıl',
+    'details.conflictTitle': 'Saat çakışması',
+    'details.conflictSingle': 'Zaten kayıtlı olduğun “{title}” ({time}) etkinliğiyle çakışıyor.',
+    'details.conflictMany': 'Aynı gün kayıtlı olduğun {count} etkinlikle saat çakışması var.',
+    'details.conflictDialogTitle': 'Bu etkinlik programınla çakışıyor',
+    'details.conflictDialogBody': 'Aynı saat aralığında zaten kayıtlı olduğun etkinlik var:',
+    'details.conflictDialogConfirm': 'Yine de katıl',
     'calendar.organisedBy': 'Düzenleyen: {club} · UniPulse',
 
     // MyEvents
@@ -639,6 +653,8 @@ export const DICTIONARY = {
     'myEvents.findEvent': 'Etkinlik bul',
     'myEvents.emptyPastTitle': 'Henüz geçmiş etkinlik yok',
     'myEvents.emptyPastBody': 'Katıldığın etkinlikler burada saklanır.',
+    'myEvents.conflictTitle': 'Saat çakışması',
+    'myEvents.conflictPair': '{date} tarihinde “{a}” ({timeA}) ile “{b}” ({timeB}) etkinlikleri çakışıyor.',
 
     // LoginRegister
     'login.title': 'Giriş yap',

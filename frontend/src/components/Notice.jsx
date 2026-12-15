@@ -3,11 +3,12 @@ import { IconCheck, IconClose, IconInfo } from './Icons.jsx';
 
 const TONES = {
   success: 'border-moss/40 bg-moss-soft text-ink',
+  warning: 'border-ochre/50 bg-accent-soft/70 text-ink',
   error: 'border-danger/40 bg-danger-soft text-ink',
   info: 'border-rule bg-paper-2 text-ink',
 };
 
-const ICON_COLOUR = { success: 'text-moss', error: 'text-danger', info: 'text-ink-2' };
+const ICON_COLOUR = { success: 'text-moss', warning: 'text-accent', error: 'text-danger', info: 'text-ink-2' };
 
 /**
  * Inline message for results of an action (success / error / info).
@@ -18,7 +19,7 @@ export function Notice({ tone = 'info', title, children, onDismiss, className = 
   const Icon = tone === 'success' ? IconCheck : IconInfo;
   return (
     <div
-      role={tone === 'error' ? 'alert' : 'status'}
+      role={tone === 'error' || tone === 'warning' ? 'alert' : 'status'}
       className={`animate-fade flex items-start gap-3 rounded-md border px-4 py-3 text-[0.95rem] ${TONES[tone]} ${className}`}
     >
       <Icon className={`mt-0.5 shrink-0 ${ICON_COLOUR[tone]}`} />

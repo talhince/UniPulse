@@ -111,3 +111,25 @@ export function relativeDayLabel(isoDate, today = campusNow().date, lang = getLa
 
 /** "14:00 – 16:00" */
 export const timeRange = (event) => `${shortTime(event.start_time)} – ${shortTime(event.end_time)}`;
+
+/**
+ * True when two distinct, active events take place on the same date and their
+ * [start_time, end_time) intervals overlap (back-to-back events like 14:00–16:00
+ * and 16:00–18:00 do not conflict).
+ */
+export function eventsOverlap(a, b) {
+  if (!a || !b || a.event_id === b.event_id) return false;
+  if (a.is_cancelled || b.is_cancelled) return false;
+  if (a.date !== b.date) return false;
+  const startA = normaliseTime(a.start_time);
+  const endA = normaliseTime(a.end_time);
+  const startB = normaliseTime(b.start_time);
+  const endB = normaliseTime(b.end_time);
+  return startA < endB && startB < endA;
+}
+
+/** Returns all active events in `list` whose time overlaps `target`. */
+export function findConflicts(target, list = []) {
+  if (!target || !Array.isArray(list)) return [];
+  return list.filter((other) => eventsOverlap(target, other));
+}
