@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { organizerApi } from '../api/services.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { usePolling } from '../hooks/usePolling.js';
 import { contentLang } from '../lib/lang.js';
 import { formatShortDate } from '../lib/time.js';
@@ -10,6 +11,7 @@ import { Dialog } from './Dialog.jsx';
  * when SKS has cancelled one of the club's events.
  */
 export function OrganizerNotices() {
+  const { lang, t } = useLanguage();
   const [unseen, setUnseen] = useState([]);
 
   const load = useCallback(() => {
@@ -37,17 +39,17 @@ export function OrganizerNotices() {
     >
       <div className="max-h-[80dvh] overflow-y-auto p-6 sm:p-7">
         <h2 id="cancelled-title" className="text-2xl">
-          {unseen.length === 1 ? 'An event was cancelled by SKS' : `${unseen.length} events were cancelled by SKS`}
+          {unseen.length === 1 ? t('orgNotice.one') : t('orgNotice.many', { count: unseen.length })}
         </h2>
         <ul className="mt-4 space-y-4">
           {unseen.map((notice) => (
             <li key={notice.event_id} className="rounded-md bg-danger-soft p-4">
               <p className="font-semibold">
                 <span lang={contentLang(notice.title)}>{notice.title}</span>{' '}
-                <span className="font-normal text-ink-2">({formatShortDate(notice.date)})</span>
+                <span className="font-normal text-ink-2">({formatShortDate(notice.date, lang)})</span>
               </p>
               <p className="mt-1 whitespace-pre-line" lang={contentLang(notice.reason)}>
-                <span className="text-ink-2">Reason: </span>
+                <span className="text-ink-2">{t('orgNotice.reason')}</span>
                 {notice.reason}
               </p>
             </li>
@@ -55,7 +57,7 @@ export function OrganizerNotices() {
         </ul>
         <div className="mt-7 flex justify-end">
           <button type="button" className="btn btn-primary" onClick={acknowledge} autoFocus>
-            Got it
+            {t('orgNotice.gotIt')}
           </button>
         </div>
       </div>

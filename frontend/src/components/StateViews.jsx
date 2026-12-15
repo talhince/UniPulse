@@ -1,14 +1,16 @@
 /** Shared loading / empty / error views so every page handles API states the same way. */
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { errorMessage } from '../lib/errors.js';
 
-export function Spinner({ label = 'Loading', className = '' }) {
+export function Spinner({ label, className = '' }) {
+  const { t } = useLanguage();
   return (
     <span className={`inline-flex items-center gap-2 text-ink-2 ${className}`} role="status">
       <svg width="16" height="16" viewBox="0 0 24 24" className="animate-spin" aria-hidden="true">
         <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
         <path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
-      <span className="text-sm">{label}</span>
+      <span className="text-sm">{label ?? t('common.loading')}</span>
     </span>
   );
 }
@@ -56,14 +58,15 @@ export function EmptyState({ title, children, action }) {
   );
 }
 
-export function ErrorState({ error, onRetry, title = 'That didn’t load', heading: Heading = 'h2' }) {
+export function ErrorState({ error, onRetry, title, heading: Heading = 'h2' }) {
+  const { lang, t } = useLanguage();
   return (
     <div role="alert" className="animate-fade border-y border-rule py-14 text-center">
-      <Heading className="text-2xl text-ink">{title}</Heading>
-      <p className="mx-auto mt-2 max-w-md text-ink-2">{errorMessage(error)}</p>
+      <Heading className="text-2xl text-ink">{title ?? t('common.thatDidntLoad')}</Heading>
+      <p className="mx-auto mt-2 max-w-md text-ink-2">{errorMessage(error, undefined, lang)}</p>
       {onRetry && (
         <button type="button" className="btn btn-secondary mt-6" onClick={onRetry}>
-          Try again
+          {t('common.tryAgain')}
         </button>
       )}
     </div>

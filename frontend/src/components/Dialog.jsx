@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useLanguage } from '../context/LanguageContext.jsx';
 
 /**
  * Accessible modal built on the native <dialog> element
@@ -39,13 +40,14 @@ export function ConfirmDialog({
   open,
   title,
   children,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   tone = 'danger',
   busy = false,
   onConfirm,
   onCancel,
 }) {
+  const { t } = useLanguage();
   return (
     <Dialog open={open} onClose={busy ? undefined : onCancel} labelledBy="confirm-title">
       <div className="p-6 sm:p-7">
@@ -55,7 +57,7 @@ export function ConfirmDialog({
         <div className="mt-3 text-ink-2">{children}</div>
         <div className="mt-7 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
-            {cancelLabel}
+            {cancelLabel ?? t('common.cancel')}
           </button>
           <button
             type="button"
@@ -64,7 +66,7 @@ export function ConfirmDialog({
             disabled={busy}
             autoFocus
           >
-            {busy ? 'Working…' : confirmLabel}
+            {busy ? t('common.working') : (confirmLabel ?? t('common.confirm'))}
           </button>
         </div>
       </div>

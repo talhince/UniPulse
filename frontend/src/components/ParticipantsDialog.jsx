@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { eventApi } from '../api/services.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { errorMessage } from '../lib/errors.js';
 import { Dialog } from './Dialog.jsx';
 import { Notice } from './Notice.jsx';
@@ -7,6 +8,7 @@ import { Spinner } from './StateViews.jsx';
 
 /** Who has registered for an event: for the club's organizers and SKS admins. */
 export function ParticipantsDialog({ event, onClose }) {
+  const { t } = useLanguage();
   const [people, setPeople] = useState(null);
   const [error, setError] = useState(null);
   const id = event?.event_id;
@@ -29,7 +31,7 @@ export function ParticipantsDialog({ event, onClose }) {
     <Dialog open={Boolean(event)} onClose={onClose} labelledBy="participants-title" className="w-[min(34rem,calc(100vw-2rem))]">
       <div className="max-h-[80dvh] overflow-y-auto p-6 sm:p-7">
         <h2 id="participants-title" className="text-2xl">
-          Registered students{people ? ` (${people.length})` : ''}
+          {t('participants.title')}{people ? ` (${people.length})` : ''}
         </h2>
         <p className="mt-1 text-ink-2">{event?.title}</p>
 
@@ -37,9 +39,9 @@ export function ParticipantsDialog({ event, onClose }) {
           {error ? (
             <Notice tone="error">{error}</Notice>
           ) : !people ? (
-            <Spinner label="Loading participants" />
+            <Spinner label={t('participants.loading')} />
           ) : people.length === 0 ? (
-            <p className="text-ink-2">Nobody has registered yet.</p>
+            <p className="text-ink-2">{t('participants.empty')}</p>
           ) : (
             <ol className="divide-y divide-rule border-y border-rule">
               {people.map((person) => (
@@ -58,7 +60,7 @@ export function ParticipantsDialog({ event, onClose }) {
 
         <div className="mt-7 flex justify-end">
           <button type="button" className="btn btn-secondary" onClick={onClose}>
-            Close
+            {t('common.close')}
           </button>
         </div>
       </div>

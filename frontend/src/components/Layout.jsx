@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { ParticleBackground } from './ParticleBackground.jsx';
 import { OrganizerNotices } from './OrganizerNotices.jsx';
 import { OrganizerPrivacy } from './OrganizerPrivacy.jsx';
@@ -10,24 +11,59 @@ import { IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
 /** Navigation depends on the session state (D3 User Session state machine). */
 function useNavItems() {
   const { isStudent, isOrganizer, isAdmin, isLoggedIn } = useAuth();
-  const items = [{ to: '/', label: 'Events', end: true }];
-  if (isStudent) items.push({ to: '/my-events', label: 'My events' });
-  if (isOrganizer) items.push({ to: '/dashboard', label: 'Club dashboard' });
-  if (isAdmin) items.push({ to: '/admin', label: 'Admin panel' });
-  else if (isLoggedIn) items.push({ to: '/wordle', label: 'Wordle' });
+  const { t } = useLanguage();
+  const items = [{ to: '/', label: t('nav.events'), end: true }];
+  if (isStudent) items.push({ to: '/my-events', label: t('nav.myEvents') });
+  if (isOrganizer) items.push({ to: '/dashboard', label: t('nav.dashboard') });
+  if (isAdmin) items.push({ to: '/admin', label: t('nav.admin') });
+  else if (isLoggedIn) items.push({ to: '/wordle', label: t('nav.wordle') });
   return items;
+}
+
+/** Quiet, one-click TR / EN segmented switch visible directly in the top bar. */
+function LanguageSwitch() {
+  const { lang, setLang, t } = useLanguage();
+  return (
+    <div
+      role="group"
+      aria-label={t('lang.label')}
+      className="inline-flex items-center rounded-full border border-rule bg-paper-2/80 p-0.5 text-xs font-semibold tracking-wide"
+    >
+      {[
+        { code: 'tr', label: 'TR', aria: t('lang.switchToTr') },
+        { code: 'en', label: 'EN', aria: t('lang.switchToEn') },
+      ].map((opt) => {
+        const active = lang === opt.code;
+        return (
+          <button
+            key={opt.code}
+            type="button"
+            onClick={() => setLang(opt.code)}
+            aria-pressed={active}
+            aria-label={opt.aria}
+            className={`min-h-7 min-w-8 cursor-pointer rounded-full px-2.5 transition-colors duration-150 ${
+              active ? 'bg-ink text-paper' : 'text-ink-2 hover:text-ink'
+            }`}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 function ThemeToggle({ className = '' }) {
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const dark = theme === 'DARK';
   return (
     <button
       type="button"
       onClick={toggleTheme}
       className={`btn btn-quiet btn-sm ${className}`}
-      aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-      title={dark ? 'Light theme' : 'Dark theme'}
+      aria-label={dark ? t('theme.toLight') : t('theme.toDark')}
+      title={dark ? t('theme.light') : t('theme.dark')}
     >
       {dark ? <IconSun /> : <IconMoon />}
     </button>
@@ -41,6 +77,7 @@ const navClass = ({ isActive }) =>
 
 function Header() {
   const { isLoggedIn, user, role, logout } = useAuth();
+  const { t } = useLanguage();
   const items = useNavItems();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -62,15 +99,16 @@ function Header() {
   };
 
   const loginTarget = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+  const roleLabel = t(`role.${role || 'STUDENT'}`);
 
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur-[2px]">
       <div className="shell flex h-16 items-center gap-6">
-        <Link to="/" className="flex min-h-11 items-center gap-2" aria-label="UniPulse, all events">
+        <Link to="/" className="flex min-h-11 items-center gap-2" aria-label={t('nav.homeAria')}>
           <span className="font-serif text-[1.6rem] italic leading-none tracking-tight text-ink">UniPulse</span>
         </Link>
 
-        <nav aria-label="Main" className="hidden flex-1 items-center gap-7 md:flex">
+        <nav aria-label={t('nav.mainLabel')} className="hidden flex-1 items-center gap-7 md:flex">
           {items.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={navClass}>
               {item.label}
@@ -79,32 +117,34 @@ function Header() {
         </nav>
 
         <div className="ml-auto hidden items-center gap-2 md:flex">
+          <LanguageSwitch />
           <ThemeToggle />
           {isLoggedIn ? (
             <>
               <span className="max-w-48 truncate pl-2 text-sm text-ink-2" title={user?.email}>
                 {user?.full_name}
-                <span className="text-ink-3"> · {{ ORGANIZER: 'Organizer', ADMIN: 'SKS admin' }[role] ?? 'Student'}</span>
+                <span className="text-ink-3"> · {roleLabel}</span>
               </span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
-                Log out
+                {t('auth.logout')}
               </button>
             </>
           ) : (
             <Link to={loginTarget} className="btn btn-primary btn-sm">
-              Log in
+              {t('auth.login')}
             </Link>
           )}
         </div>
 
-        <div className="ml-auto flex items-center gap-1 md:hidden">
+        <div className="ml-auto flex items-center gap-1.5 md:hidden">
+          <LanguageSwitch />
           <ThemeToggle />
           <button
             type="button"
             className="btn btn-quiet btn-sm"
             aria-expanded={menuOpen}
             aria-controls="mobile-menu"
-            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-label={menuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
             onClick={() => setMenuOpen((v) => !v)}
           >
             {menuOpen ? <IconClose /> : <IconMenu />}
@@ -115,7 +155,7 @@ function Header() {
       {menuOpen && (
         <div id="mobile-menu" className="animate-fade border-t border-rule bg-paper md:hidden">
           <nav
-            aria-label="Main"
+            aria-label={t('nav.mainLabel')}
             className="shell flex flex-col py-3"
             onClick={(event) => event.target.closest('a') && setMenuOpen(false)}
           >
@@ -136,12 +176,12 @@ function Header() {
                 <>
                   <span className="truncate text-sm text-ink-2">{user?.full_name}</span>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
-                    Log out
+                    {t('auth.logout')}
                   </button>
                 </>
               ) : (
                 <Link to={loginTarget} className="btn btn-primary w-full">
-                  Log in
+                  {t('auth.login')}
                 </Link>
               )}
             </div>
@@ -153,13 +193,14 @@ function Header() {
 }
 
 function Footer() {
+  const { t } = useLanguage();
   return (
     <footer className="mt-24 border-t border-rule">
       <div className="shell flex flex-col gap-2 py-8 text-sm text-ink-2 sm:flex-row sm:items-center sm:justify-between">
         <p>
-          <span className="font-serif italic text-ink">UniPulse</span> — every campus club event, in one place.
+          <span className="font-serif italic text-ink">UniPulse</span> — {t('app.footer.tagline')}
         </p>
-        <p>Times are shown in campus time (Istanbul).</p>
+        <p>{t('app.footer.timezone')}</p>
       </div>
     </footer>
   );
@@ -167,13 +208,14 @@ function Footer() {
 
 export default function Layout() {
   const { isOrganizer, isStudent } = useAuth();
+  const { t } = useLanguage();
   return (
     <div className="flex min-h-dvh flex-col">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:bg-ink focus:px-3 focus:py-2 focus:text-paper"
       >
-        Skip to content
+        {t('app.skip')}
       </a>
       <ParticleBackground />
       {isOrganizer && <OrganizerNotices />}

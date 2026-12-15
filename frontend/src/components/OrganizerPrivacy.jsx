@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { organizerApi } from '../api/services.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { PrivacyNotice } from './PrivacyNotice.jsx';
 
 /**
@@ -7,6 +8,7 @@ import { PrivacyNotice } from './PrivacyNotice.jsx';
  * until accepted. "Not now" closes it for this visit; trying to attend brings it back.
  */
 export function OrganizerPrivacy() {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -32,8 +34,8 @@ export function OrganizerPrivacy() {
       open={open}
       onClose={() => setOpen(false)}
       onAccept={accept}
-      closeLabel="Not now"
-      intro="Your account can also attend events. Please accept this notice before you join one."
+      closeLabel={t('privacy.notNow')}
+      intro={t('privacy.organizerIntro')}
     />
   );
 }

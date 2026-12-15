@@ -1,3 +1,4 @@
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { IconCheck, IconClose, IconInfo } from './Icons.jsx';
 
 const TONES = {
@@ -13,6 +14,7 @@ const ICON_COLOUR = { success: 'text-moss', error: 'text-danger', info: 'text-in
  * Errors use role="alert" so screen readers announce them.
  */
 export function Notice({ tone = 'info', title, children, onDismiss, className = '' }) {
+  const { t } = useLanguage();
   const Icon = tone === 'success' ? IconCheck : IconInfo;
   return (
     <div
@@ -25,7 +27,7 @@ export function Notice({ tone = 'info', title, children, onDismiss, className = 
         {children && <div className={title ? 'mt-0.5 text-ink-2' : ''}>{children}</div>}
       </div>
       {onDismiss && (
-        <button type="button" onClick={onDismiss} className="-m-1 rounded p-1 text-ink-2 hover:text-ink" aria-label="Dismiss">
+        <button type="button" onClick={onDismiss} className="-m-1 rounded p-1 text-ink-2 hover:text-ink" aria-label={t('common.dismiss')}>
           <IconClose width={16} height={16} />
         </button>
       )}
