@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { registrationApi } from '../api/services.js';
 import { useLanguage } from '../context/LanguageContext.jsx';
@@ -6,7 +6,7 @@ import { EventCard } from '../components/EventCard.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { Tabs } from '../components/Tabs.jsx';
 import { EmptyState, ErrorState, CardSkeleton } from '../components/StateViews.jsx';
-import { campusNow, formatShortDate } from '../lib/time.js';
+import { campusNow, eventsOverlap, formatShortDate, timeRange } from '../lib/time.js';
 import { contentLang } from '../lib/lang.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
@@ -47,6 +47,17 @@ export default function MyEvents() {
   const list = data ? data[tab] : [];
   const cancelled = data?.cancelled ?? [];
 
+  const conflictPairs = useMemo(() => {
+    const up = data?.upcoming ?? [];
+    const pairs = [];
+    for (let i = 0; i < up.length; i++) {
+      for (let j = i + 1; j < up.length; j++) {
+        if (eventsOverlap(up[i], up[j])) pairs.push([up[i], up[j]]);
+      }
+    }
+    return pairs;
+  }, [data]);
+
   return (
     <div className="shell pt-10 sm:pt-14">
       <header className="animate-rise">
@@ -78,6 +89,22 @@ export default function MyEvents() {
             >
               “<span lang={contentLang(event.title)}>{event.title}</span>” ({formatShortDate(event.date, lang)}){' '}
               {t('myEvents.removedBody')}
+            </Notice>
+          ))}
+        </div>
+      )}
+
+      {tab === 'upcoming' && conflictPairs.length > 0 && (
+        <div className="mt-6 space-y-2">
+          {conflictPairs.map(([a, b]) => (
+            <Notice key={`${a.event_id}-${b.event_id}`} tone="warning" title={t('myEvents.conflictTitle')}>
+              {t('myEvents.conflictPair', {
+                a: a.title,
+                timeA: timeRange(a),
+                b: b.title,
+                timeB: timeRange(b),
+                date: formatShortDate(a.date, lang),
+              })}
             </Notice>
           ))}
         </div>

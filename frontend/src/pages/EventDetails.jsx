@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { calendarApi, eventApi, registrationApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -24,7 +24,7 @@ import { googleCalendarUrl } from '../lib/googleCalendar.js';
 import { contentLang } from '../lib/lang.js';
 import { posterSrc } from '../lib/poster.js';
 import { readJSON, writeJSON } from '../lib/storage.js';
-import { campusNow, formatLongDate, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
+import { campusNow, findConflicts, formatLongDate, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 import { useMyClubs } from '../hooks/useMyClubs.js';
@@ -67,8 +67,10 @@ function Details({ id }) {
 
   // null = still checking, false = not attending, true = attending, 'unknown' = the check failed.
   const [attending, setAttending] = useState(null);
+  const [myUpcoming, setMyUpcoming] = useState([]);
   const [attendBusy, setAttendBusy] = useState(false);
   const [attendResult, setAttendResult] = useState(null); // { tone, text }
+  const [confirmConflict, setConfirmConflict] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
 
@@ -105,22 +107,28 @@ function Details({ id }) {
     return () => controller.abort();
   }, [id, loadEvent]);
 
-  // Is the student already registered? (GET /students/me/events)
+  // Is the student already registered? Also keeps upcoming registrations for schedule-conflict checks.
   useEffect(() => {
     if (!isStudent) {
       setAttending(null);
+      setMyUpcoming([]);
       return undefined;
     }
     const controller = new AbortController();
     registrationApi
       .myEvents(controller.signal)
-      .then(({ upcoming, past }) => setAttending([...upcoming, ...past].some((e) => e.event_id === id)))
+      .then(({ upcoming, past }) => {
+        setMyUpcoming(upcoming);
+        setAttending([...upcoming, ...past].some((e) => e.event_id === id));
+      })
       .catch((err) => {
         if (err.name !== 'AbortError') setAttending('unknown');
       });
     setSavedToCalendar(readSavedToCalendar(user.user_id).has(id));
     return () => controller.abort();
   }, [id, isStudent, user]);
+
+  const conflicts = useMemo(() => findConflicts(event, myUpcoming), [event, myUpcoming]);
 
   // Live participant count (D3 "do/ show live participant count").
   usePolling(() => loadEvent(), LIVE_REFRESH_MS, Boolean(event));
@@ -129,6 +137,7 @@ function Details({ id }) {
 
   // ---------------------------------------------------------------- Attend Event
   const attend = useCallback(async () => {
+    setConfirmConflict(false);
     setAttendBusy(true);
     setAttendResult(null);
     try {
@@ -152,6 +161,10 @@ function Details({ id }) {
       sessionStorage.setItem(INTENT_KEY, String(id));
       return goToLogin();
     }
+    if (conflicts.length > 0) {
+      setConfirmConflict(true);
+      return undefined;
+    }
     return attend();
   };
 
@@ -161,8 +174,11 @@ function Details({ id }) {
     if (!isStudent || attending === null || !event) return;
     if (sessionStorage.getItem(INTENT_KEY) !== String(id)) return;
     sessionStorage.removeItem(INTENT_KEY);
-    if (attending !== true && canAttend) attend();
-  }, [isStudent, attending, event, canAttend, id, attend]);
+    if (attending !== true && canAttend) {
+      if (conflicts.length > 0) setConfirmConflict(true);
+      else attend();
+    }
+  }, [isStudent, attending, event, canAttend, conflicts.length, id, attend]);
 
   const onCancelRegistration = async () => {
     setCancelBusy(true);
@@ -366,6 +382,30 @@ function Details({ id }) {
 
             {canAttendHere && !cancelled && (
               <div className="mt-6 grid gap-3">
+                {!ended && conflicts.length > 0 && (
+                  <Notice tone="warning" title={t('details.conflictTitle')}>
+                    {conflicts.length === 1 ? (
+                      t('details.conflictSingle', {
+                        title: conflicts[0].title,
+                        time: timeRange(conflicts[0]),
+                      })
+                    ) : (
+                      <>
+                        <p>{t('details.conflictMany', { count: conflicts.length })}</p>
+                        <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-sm">
+                          {conflicts.map((c) => (
+                            <li key={c.event_id}>
+                              <Link to={`/events/${c.event_id}`} className="link">
+                                {c.title}
+                              </Link>{' '}
+                              ({timeRange(c)})
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                  </Notice>
+                )}
                 {/* On small screens this button lives in the bar pinned to the bottom. */}
                 <div className="hidden lg:block">
                   <AttendButton {...attendProps} />
@@ -416,6 +456,28 @@ function Details({ id }) {
       )}
 
       <ParticipantsDialog event={showPeople ? event : null} onClose={() => setShowPeople(false)} />
+
+      <ConfirmDialog
+        open={confirmConflict}
+        title={t('details.conflictDialogTitle')}
+        confirmLabel={t('details.conflictDialogConfirm')}
+        tone="primary"
+        busy={attendBusy}
+        onCancel={() => setConfirmConflict(false)}
+        onConfirm={attend}
+      >
+        <p>{t('details.conflictDialogBody')}</p>
+        <ul className="mt-3 space-y-1.5 rounded-md border border-rule bg-paper-2 p-3 text-sm text-ink">
+          {conflicts.map((c) => (
+            <li key={c.event_id} className="flex items-baseline justify-between gap-3">
+              <span className="font-medium" lang={contentLang(c.title)}>
+                {c.title}
+              </span>
+              <span className="nums shrink-0 text-ink-2">{timeRange(c)}</span>
+            </li>
+          ))}
+        </ul>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={confirmCancel}
