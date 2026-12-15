@@ -1,0 +1,61 @@
+# Local test setup (D4). Has its own temporary database; never touches the real one.
+#   Tests:      docker compose -f docker-compose.test.yml run --rm tests
+#   Load test:  docker compose -f docker-compose.test.yml run --rm load
+#   Clean up:   docker compose -f docker-compose.test.yml down
+name: unipulse-test
+
+x-python: &python
+  build:
+    dockerfile_inline: |
+      FROM python:3.11-slim
+      WORKDIR /srv
+      COPY backend/requirements.txt backend/requirements-dev.txt ./
+      RUN pip install --no-cache-dir -r requirements-dev.txt pytest-cov==6.0.0 locust==2.32.4
+    context: .
+  image: unipulse-test
+  volumes:
+    - ./backend:/srv
+  environment: &env
+    PYTHONDONTWRITEBYTECODE: "1"
+    TEST_DATABASE_URL: postgresql+psycopg2://test:test@db:5432/unipulse_test
+    DATABASE_URL: postgresql+psycopg2://test:test@db:5432/unipulse_load
+    JWT_SECRET_KEY: test-secret-key-that-is-at-least-32-bytes
+    COVERAGE_FILE: /tmp/.coverage
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: unipulse_load
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d unipulse_load"]
+      interval: 2s
+      retries: 30
+
+  tests:
+    <<: *python
+    command: python -m pytest -v -p no:cacheprovider --cov=app --cov-report=term
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *python
+    command: sh -c "python seed.py && uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/events')"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      db:
+        condition: service_healthy
+
+  load:
+    <<: *python
+    command: locust -f tests/locustfile.py --headless -u 50 -r 10 -t 60s --host http://api:8000 --only-summary
+    depends_on:
+      api:
+        condition: service_healthy
