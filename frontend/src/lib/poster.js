@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../api/client.js';
+import { translate } from './i18n.js';
 
 const MAX_SIDE = 1600;
 const MAX_BYTES = 2 * 1024 * 1024; // same limit as the API
@@ -11,12 +12,12 @@ export const posterSrc = (event) => (event?.image_url ? `${API_BASE_URL}${event.
  * Re-encoding also drops EXIF data such as the location a photo was taken.
  */
 export async function preparePoster(file) {
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Choose a JPG, PNG or WEBP image.');
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error(translate('poster.errType'));
   let bitmap;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
-    throw new Error('That file couldn’t be read as an image.');
+    throw new Error(translate('poster.errRead'));
   }
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -32,5 +33,5 @@ export async function preparePoster(file) {
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
     if (blob && blob.size <= MAX_BYTES) return blob;
   }
-  throw new Error('That picture is too large. Try a smaller one.');
+  throw new Error(translate('poster.errSize'));
 }

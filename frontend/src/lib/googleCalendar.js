@@ -6,6 +6,7 @@
  * Google Calendar, so the UI opens Google's event template with the details
  * pre-filled and the student presses "Save" there.
  */
+import { translate } from './i18n.js';
 import { CAMPUS_TIMEZONE, normaliseTime } from './time.js';
 
 const compact = (date, time) => `${date.replace(/-/g, '')}T${normaliseTime(time).replace(/:/g, '')}`;
@@ -18,7 +19,9 @@ export function googleCalendarUrl(event) {
     dates: `${compact(event.date, event.start_time)}/${compact(event.date, event.end_time)}`,
     ctz: CAMPUS_TIMEZONE,
     location: event.location || '',
-    details: [event.description, `Organised by ${event.club_name} · via UniPulse`].filter(Boolean).join('\n\n'),
+    details: [event.description, translate('calendar.organisedBy', { club: event.club_name })]
+      .filter(Boolean)
+      .join('\n\n'),
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }

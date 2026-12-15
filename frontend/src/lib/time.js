@@ -6,6 +6,8 @@
  * `datetime.combine(date, end_time) <= now_local()`. These helpers mirror that
  * rule so the UI never disagrees with the server, whatever the visitor's own timezone.
  */
+import { getLang, translate } from './i18n.js';
+
 export const CAMPUS_TIMEZONE = 'Europe/Istanbul';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -63,34 +65,48 @@ export function addDays(isoDate, days) {
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 }
 
-const fmt = (options) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options });
-const longFmt = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
-const longYearFmt = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-const shortFmt = fmt({ weekday: 'short', day: 'numeric', month: 'short' });
-const dayNumFmt = fmt({ day: 'numeric' });
-const monthFmt = fmt({ month: 'short' });
-const weekdayFmt = fmt({ weekday: 'short' });
-
-/** "Monday 7 December" (adds the year when it differs from the campus year). */
-export function formatLongDate(isoDate, today = campusNow().date) {
-  const sameYear = isoDate.slice(0, 4) === today.slice(0, 4);
-  return (sameYear ? longFmt : longYearFmt).format(asCalendarDate(isoDate)).replace(',', '');
+function makeFormatters(locale) {
+  const fmt = (options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options });
+  return {
+    long: fmt({ weekday: 'long', day: 'numeric', month: 'long' }),
+    longYear: fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+    short: fmt({ weekday: 'short', day: 'numeric', month: 'short' }),
+    dayNum: fmt({ day: 'numeric' }),
+    month: fmt({ month: 'short' }),
+    weekday: fmt({ weekday: 'short' }),
+  };
 }
 
-/** "Mon 7 Dec" */
-export const formatShortDate = (isoDate) => shortFmt.format(asCalendarDate(isoDate)).replace(',', '');
+const FORMATTERS = {
+  en: makeFormatters('en-GB'),
+  tr: makeFormatters('tr-TR'),
+};
+
+const getFmt = (lang = getLang()) => FORMATTERS[lang] || FORMATTERS.en;
+
+/** "Monday 7 December" / "7 Aralık Pazartesi" (adds the year when it differs from campus year). */
+export function formatLongDate(isoDate, today = campusNow().date, lang = getLang()) {
+  const sameYear = isoDate.slice(0, 4) === today.slice(0, 4);
+  const f = getFmt(lang);
+  return (sameYear ? f.long : f.longYear).format(asCalendarDate(isoDate)).replace(',', '');
+}
+
+/** "Mon 7 Dec" / "7 Ara Pzt" */
+export const formatShortDate = (isoDate, lang = getLang()) =>
+  getFmt(lang).short.format(asCalendarDate(isoDate)).replace(',', '');
 
 /** Pieces for a compact date block: { day: '7', month: 'Dec', weekday: 'Mon' } */
-export function dateParts(isoDate) {
+export function dateParts(isoDate, lang = getLang()) {
   const date = asCalendarDate(isoDate);
-  return { day: dayNumFmt.format(date), month: monthFmt.format(date), weekday: weekdayFmt.format(date) };
+  const f = getFmt(lang);
+  return { day: f.dayNum.format(date), month: f.month.format(date), weekday: f.weekday.format(date) };
 }
 
-/** Friendly heading for a feed day: Today / Tomorrow / Monday 7 December. */
-export function relativeDayLabel(isoDate, today = campusNow().date) {
-  if (isoDate === today) return 'Today';
-  if (isoDate === addDays(today, 1)) return 'Tomorrow';
-  return formatLongDate(isoDate, today);
+/** Friendly heading for a feed day: Today / Tomorrow (Bugün / Yarın) / full date. */
+export function relativeDayLabel(isoDate, today = campusNow().date, lang = getLang()) {
+  if (isoDate === today) return translate('common.today', null, lang);
+  if (isoDate === addDays(today, 1)) return translate('common.tomorrow', null, lang);
+  return formatLongDate(isoDate, today, lang);
 }
 
 /** "14:00 – 16:00" */

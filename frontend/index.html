@@ -8,12 +8,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>UniPulse · Campus club events</title>
     <script>
-      // Apply the saved LIGHT/DARK theme before first paint (see ThemeContext).
+      // Apply the saved LIGHT/DARK theme and TR/EN language before first paint.
       try {
         var t = JSON.parse(localStorage.getItem('unipulse:theme'));
         if (t === 'DARK') {
           document.documentElement.dataset.theme = 'dark';
           document.documentElement.style.colorScheme = 'dark';
+        }
+        var l = JSON.parse(localStorage.getItem('unipulse:lang'));
+        if (l === 'tr' || l === 'en') {
+          document.documentElement.lang = l;
         }
       } catch (e) {}
     </script>
