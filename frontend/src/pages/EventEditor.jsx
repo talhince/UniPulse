@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { eventApi, organizerApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Field } from '../components/Field.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { PosterField } from '../components/PosterField.jsx';
 import { ErrorState, Spinner } from '../components/StateViews.jsx';
 import { IconArrowLeft } from '../components/Icons.jsx';
-import { CATEGORIES } from '../lib/categories.js';
+import { CATEGORIES, categoryLabel } from '../lib/categories.js';
 import { errorMessage, fieldErrors } from '../lib/errors.js';
 import { focusFirstInvalid } from '../lib/focusInvalid.js';
 import { posterSrc } from '../lib/poster.js';
@@ -64,11 +65,12 @@ export default function EventEditor() {
   const id = isEdit ? Number(eventId) : null;
   const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
+  const { lang, t } = useLanguage();
   const home = isAdmin ? '/admin' : '/dashboard';
   const clubs = useMyClubs(); // asked for only when there is more than one to choose from
   const chooseClub = !isEdit && clubs?.length > 1;
 
-  useDocumentTitle(isEdit ? 'Edit event' : 'Create event');
+  useDocumentTitle(isEdit ? t('editor.editTitle') : t('editor.createTitle'));
 
   // "Duplicate" on the dashboard passes an event to start from; its date must be chosen anew.
   const template = useLocation().state?.template;
@@ -155,33 +157,34 @@ export default function EventEditor() {
     const title = form.title.trim();
     const location = form.location.trim();
 
-    if (!title) out.title = 'Enter an event title.';
-    else if (title.length > 200) out.title = 'Keep the title under 200 characters.';
+    if (!title) out.title = t('editor.errTitleEmpty');
+    else if (title.length > 200) out.title = t('editor.errTitleLong');
 
-    if (!form.category) out.category = 'Choose a category.';
+    if (!form.category) out.category = t('editor.errCategory');
 
-    if (!form.date) out.date = 'Choose a date.';
-    else if (!isEdit && form.date < now.date) out.date = 'The event date cannot be in the past.';
+    if (!form.date) out.date = t('editor.errDateEmpty');
+    else if (!isEdit && form.date < now.date) out.date = t('editor.errDatePast');
 
-    if (!form.start_time) out.start_time = 'Enter a start time.';
-    if (!form.end_time) out.end_time = 'Enter an end time.';
+    if (!form.start_time) out.start_time = t('editor.errStart');
+    if (!form.end_time) out.end_time = t('editor.errEnd');
     if (form.start_time && form.end_time) {
       const start = normaliseTime(form.start_time);
       const end = normaliseTime(form.end_time);
-      if (end <= start) out.end_time = 'The end time must be after the start time.';
+      if (end <= start) out.end_time = t('editor.errEndAfterStart');
       else if (!isEdit && form.date === now.date && end <= now.time) {
-        out.end_time = 'An event today must end in the future.';
+        out.end_time = t('editor.errEndFuture');
       }
     }
 
-    if (!location) out.location = 'Enter where the event will take place.';
-    else if (location.length > 200) out.location = 'Keep the location under 200 characters.';
+    if (!location) out.location = t('editor.errLocEmpty');
+    else if (location.length > 200) out.location = t('editor.errLocLong');
 
     const cap = Number(form.capacity);
-    if (!Number.isInteger(cap) || cap <= 0) out.capacity = 'Capacity must be a whole number greater than 0.';
-    else if (cap > MAX_CAPACITY) out.capacity = `Capacity must be ${MAX_CAPACITY.toLocaleString('en-GB')} or less.`;
+    if (!Number.isInteger(cap) || cap <= 0) out.capacity = t('editor.errCapPos');
+    else if (cap > MAX_CAPACITY)
+      out.capacity = t('editor.errCapMax', { max: MAX_CAPACITY.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-GB') });
     else if (loadedEvent && cap < loadedEvent.participant_count) {
-      out.capacity = `Capacity can’t be below the ${loadedEvent.participant_count} students already registered.`;
+      out.capacity = t('editor.errCapBelow', { count: loadedEvent.participant_count });
     }
 
     return out;
@@ -229,7 +232,7 @@ export default function EventEditor() {
     else if (copiedPoster) {
       // 'reload': the copy cached by <img> was fetched without CORS headers and fetch() would reject it.
       const response = await fetch(copiedPoster, { cache: 'reload' });
-      if (!response.ok) throw new Error('The original poster could not be read.');
+      if (!response.ok) throw new Error(t('editor.posterCopyErr'));
       await eventApi.setImage(savedId, await response.blob());
     }
   };
@@ -247,12 +250,14 @@ export default function EventEditor() {
       } catch (err) {
         posterError = errorMessage(err);
       }
-      const done = isEdit ? `Saved changes to “${saved.title}”.` : `Published “${saved.title}” on the main feed.`;
+      const done = isEdit
+        ? t('editor.savedNotice', { title: saved.title })
+        : t('editor.publishedNotice', { title: saved.title });
       navigate(home, {
         replace: true,
         state: {
           notice: posterError
-            ? { tone: 'error', text: `${done} The poster was not updated: ${posterError} Open Edit to try again.` }
+            ? { tone: 'error', text: t('editor.posterNotUpdated', { done, err: posterError }) }
             : { tone: 'success', text: done },
         },
       });
@@ -272,7 +277,7 @@ export default function EventEditor() {
       <div className="shell py-12">
         <BackToDashboard to={home} />
         <div className="mt-16">
-          <Spinner label="Loading event" />
+          <Spinner label={t('details.loading')} />
         </div>
       </div>
     );
@@ -283,7 +288,7 @@ export default function EventEditor() {
       <div className="shell py-12">
         <BackToDashboard to={home} />
         <div className="mt-8">
-          <ErrorState heading="h1" error={loadError} title="Can’t edit this event" />
+          <ErrorState heading="h1" error={loadError} title={t('editor.cantEdit')} />
         </div>
       </div>
     );
@@ -294,25 +299,21 @@ export default function EventEditor() {
       <BackToDashboard to={home} />
 
       <div className="mt-8 max-w-2xl">
-        <h1 className="text-[2.4rem] leading-none sm:text-5xl">{isEdit ? 'Edit event' : 'Create event'}</h1>
-        <p className="mt-3 text-ink-2">
-          {isEdit
-            ? 'Changes appear immediately on the main feed and on the event’s page.'
-            : 'Fill in the details below. Published events appear immediately on the main feed.'}
-        </p>
+        <h1 className="text-[2.4rem] leading-none sm:text-5xl">{isEdit ? t('editor.editTitle') : t('editor.createTitle')}</h1>
+        <p className="mt-3 text-ink-2">{isEdit ? t('editor.editSub') : t('editor.createSub')}</p>
 
         {restored && (
           <Notice tone="info" className="mt-6">
-            Your unsaved changes were restored.{' '}
+            {t('editor.draftRestored')}
             <button type="button" className="link" onClick={discardDraft}>
-              Discard them
+              {t('editor.discardDraft')}
             </button>
           </Notice>
         )}
 
         <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-10 space-y-6">
           {chooseClub && (
-            <Field label="Club" hint="Which club is this event for?">
+            <Field label={t('editor.club')} hint={t('editor.clubHint')}>
               <select
                 className="input"
                 value={form.club_id || clubs[0].club_id}
@@ -327,35 +328,35 @@ export default function EventEditor() {
             </Field>
           )}
 
-          <Field label="Title" error={errors.title}>
+          <Field label={t('editor.title')} error={errors.title}>
             <input
               className="input"
               type="text"
               maxLength={200}
               value={form.title}
               onChange={(e) => setField('title', e.target.value)}
-              placeholder="e.g. Acoustic Night"
+              placeholder={t('editor.titlePlaceholder')}
             />
           </Field>
 
           <div className="grid gap-5 sm:grid-cols-2">
-            <Field label="Category" error={errors.category}>
+            <Field label={t('editor.category')} error={errors.category}>
               <select className="input" value={form.category} onChange={(e) => setField('category', e.target.value)}>
                 {CATEGORIES.map((c) => (
                   <option key={c.value} value={c.value}>
-                    {c.label}
+                    {categoryLabel(c.value, lang)}
                   </option>
                 ))}
               </select>
             </Field>
 
             <Field
-              label="Capacity"
+              label={t('editor.capacity')}
               error={errors.capacity}
               hint={
                 loadedEvent && loadedEvent.participant_count > 0
-                  ? `${loadedEvent.participant_count} already registered.`
-                  : 'Maximum number of students.'
+                  ? t('editor.capacityRegistered', { count: loadedEvent.participant_count })
+                  : t('editor.capacityHint')
               }
             >
               <input
@@ -372,7 +373,7 @@ export default function EventEditor() {
           </div>
 
           <div className="grid gap-5 sm:grid-cols-3">
-            <Field label="Date" error={errors.date}>
+            <Field label={t('editor.date')} error={errors.date}>
               <input
                 className="input"
                 type="date"
@@ -382,7 +383,7 @@ export default function EventEditor() {
               />
             </Field>
 
-            <Field label="Start time" error={errors.start_time}>
+            <Field label={t('editor.startTime')} error={errors.start_time}>
               <input
                 className="input"
                 type="time"
@@ -391,7 +392,7 @@ export default function EventEditor() {
               />
             </Field>
 
-            <Field label="End time" error={errors.end_time}>
+            <Field label={t('editor.endTime')} error={errors.end_time}>
               <input
                 className="input"
                 type="time"
@@ -401,14 +402,14 @@ export default function EventEditor() {
             </Field>
           </div>
 
-          <Field label="Location" error={errors.location}>
+          <Field label={t('editor.location')} error={errors.location}>
             <input
               className="input"
               type="text"
               maxLength={200}
               value={form.location}
               onChange={(e) => setField('location', e.target.value)}
-              placeholder="e.g. Engineering Building B-101"
+              placeholder={t('editor.locationPlaceholder')}
             />
           </Field>
 
@@ -426,7 +427,7 @@ export default function EventEditor() {
             }}
           />
 
-          <Field label="Description" optional error={errors.description} hint="What should students expect or bring?">
+          <Field label={t('editor.description')} optional error={errors.description} hint={t('editor.descriptionHint')}>
             <textarea
               className="input"
               rows={5}
@@ -439,10 +440,10 @@ export default function EventEditor() {
 
           <div className="flex flex-col-reverse gap-3 border-t border-rule pt-6 sm:flex-row sm:justify-end">
             <Link to={home} className="btn btn-secondary" onClick={clearDraft}>
-              Cancel
+              {t('common.cancel')}
             </Link>
             <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? (isEdit ? 'Saving…' : 'Publishing…') : isEdit ? 'Save changes' : 'Publish event'}
+              {busy ? (isEdit ? t('editor.saving') : t('editor.publishing')) : isEdit ? t('editor.saveChanges') : t('editor.publishEvent')}
             </button>
           </div>
         </form>
@@ -450,32 +451,31 @@ export default function EventEditor() {
 
       <ConfirmDialog
         open={Boolean(confirmChanges)}
-        title="Save these changes?"
-        confirmLabel="Save changes"
-        cancelLabel="Keep editing"
+        title={t('editor.confirmTitle')}
+        confirmLabel={t('editor.saveChanges')}
+        cancelLabel={t('editor.confirmCancel')}
         tone="primary"
         onCancel={() => setConfirmChanges(null)}
         onConfirm={() => save(confirmChanges.payload)}
       >
         {confirmChanges?.moved && (
           <p>
-            {loadedEvent.participant_count} registered{' '}
-            {loadedEvent.participant_count === 1 ? 'student is' : 'students are'} expecting the old date, time or place.
-            UniPulse does not notify them of changes.
+            {t(loadedEvent.participant_count === 1 ? 'editor.confirmMovedOne' : 'editor.confirmMovedMany', {
+              count: loadedEvent.participant_count,
+            })}
           </p>
         )}
-        {confirmChanges?.intoPast && (
-          <p className="mt-2">The new date is in the past, so the event will move to Past and close registration.</p>
-        )}
+        {confirmChanges?.intoPast && <p className="mt-2">{t('editor.confirmIntoPast')}</p>}
       </ConfirmDialog>
     </div>
   );
 }
 
 function BackToDashboard({ to }) {
+  const { t } = useLanguage();
   return (
     <Link to={to} className="inline-flex items-center gap-2 text-[0.95rem] text-ink-2 transition-colors hover:text-ink">
-      <IconArrowLeft width={16} height={16} /> {to === '/admin' ? 'Admin panel' : 'Club dashboard'}
+      <IconArrowLeft width={16} height={16} /> {to === '/admin' ? t('nav.admin') : t('nav.dashboard')}
     </Link>
   );
 }

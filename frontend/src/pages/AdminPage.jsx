@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { adminApi, clubApi, eventApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { ConfirmDialog, Dialog } from '../components/Dialog.jsx';
 import { Field } from '../components/Field.jsx';
 import { Notice } from '../components/Notice.jsx';
@@ -15,28 +16,22 @@ import { campusNow, formatShortDate, hasEnded, timeRange } from '../lib/time.js'
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
-const TABS = [
-  { id: 'events', label: 'Events' },
-  { id: 'clubs', label: 'Clubs' },
-  { id: 'organizers', label: 'Organizers' },
-  { id: 'students', label: 'Students' },
-];
+const TAB_IDS = ['events', 'clubs', 'organizers', 'students'];
 
 /** /admin: the SKS office's own sign-in page and control panel. */
 export default function AdminPage() {
-  useDocumentTitle('SKS admin');
+  const { t } = useLanguage();
+  useDocumentTitle(t('admin.title'));
   const { isLoggedIn, isAdmin, logout } = useAuth();
 
   if (!isLoggedIn) return <AdminLogin />;
   if (!isAdmin) {
     return (
       <section className="shell py-20">
-        <h1 className="text-4xl">SKS admins only</h1>
-        <p className="mt-4 max-w-xl text-ink-2">
-          You are signed in with an account that is not an admin. Log out first to use an admin account.
-        </p>
+        <h1 className="text-4xl">{t('admin.onlyTitle')}</h1>
+        <p className="mt-4 max-w-xl text-ink-2">{t('admin.onlyBody')}</p>
         <button type="button" className="btn btn-secondary mt-8" onClick={() => logout()}>
-          Log out
+          {t('auth.logout')}
         </button>
       </section>
     );
@@ -46,6 +41,7 @@ export default function AdminPage() {
 
 function AdminLogin() {
   const { login, endedReason } = useAuth();
+  const { t } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState(null);
@@ -54,7 +50,7 @@ function AdminLogin() {
   const onSubmit = async (event) => {
     event.preventDefault();
     if (!email.trim() || !password) {
-      setError('Enter your email and password.');
+      setError(t('admin.errBoth'));
       return;
     }
     setBusy(true);
@@ -62,7 +58,7 @@ function AdminLogin() {
     try {
       await login({ email: email.trim(), password, expectedRole: 'ADMIN' });
     } catch (err) {
-      setError(err.code === 'ROLE_MISMATCH' ? 'This is not an admin account.' : errorMessage(err));
+      setError(err.code === 'ROLE_MISMATCH' ? t('admin.errNotAdmin') : errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -71,14 +67,14 @@ function AdminLogin() {
   return (
     <div className="shell py-16">
       <div className="mx-auto max-w-sm rounded-lg border border-rule bg-paper-2 p-6 sm:p-8">
-        <h1 className="text-3xl">SKS admin</h1>
-        <p className="mt-2 text-ink-2">Sign in to oversee events and accounts.</p>
+        <h1 className="text-3xl">{t('admin.title')}</h1>
+        <p className="mt-2 text-ink-2">{t('admin.loginSub')}</p>
         <form onSubmit={onSubmit} noValidate className="mt-6 space-y-5">
-          {endedReason === 'expired' && <Notice tone="info">Your session has expired. Please log in again.</Notice>}
-          <Field label="Email">
+          {endedReason === 'expired' && <Notice tone="info">{t('login.sessionExpired')}</Notice>}
+          <Field label={t('login.email')}>
             <input className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="Password">
+          <Field label={t('login.password')}>
             <input
               className="input"
               type="password"
@@ -89,7 +85,7 @@ function AdminLogin() {
           </Field>
           {error && <Notice tone="error">{error}</Notice>}
           <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-            {busy ? 'Logging in…' : 'Log in'}
+            {busy ? t('login.loggingIn') : t('login.tabLogin')}
           </button>
         </form>
       </div>
@@ -98,15 +94,23 @@ function AdminLogin() {
 }
 
 function AdminPanel() {
+  const { t } = useLanguage();
   const [params, setParams] = useSearchParams();
-  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'events';
+  const tab = TAB_IDS.includes(params.get('tab')) ? params.get('tab') : 'events';
   // EventEditor sends its "saved" message here.
   const flash = useLocation().state?.notice;
 
+  const tabs = [
+    { id: 'events', label: t('admin.tabEvents') },
+    { id: 'clubs', label: t('admin.tabClubs') },
+    { id: 'organizers', label: t('admin.tabOrganizers') },
+    { id: 'students', label: t('admin.tabStudents') },
+  ];
+
   return (
     <div className="shell pt-10 sm:pt-14">
-      <h1 className="text-[2.75rem] leading-none sm:text-6xl">SKS admin</h1>
-      <p className="mt-4 max-w-xl text-lg text-ink-2">Oversee every club’s events and manage accounts.</p>
+      <h1 className="text-[2.75rem] leading-none sm:text-6xl">{t('admin.title')}</h1>
+      <p className="mt-4 max-w-xl text-lg text-ink-2">{t('admin.panelSub')}</p>
       {flash && (
         <Notice tone={flash.tone} className="mt-6">
           {flash.text}
@@ -115,10 +119,10 @@ function AdminPanel() {
       <div className="mt-8">
         <Tabs
           idPrefix="admin"
-          label="Admin sections"
+          label={t('admin.tabsLabel')}
           active={tab}
           onChange={(id) => setParams(id === 'events' ? {} : { tab: id }, { replace: true })}
-          tabs={TABS}
+          tabs={tabs}
         />
       </div>
       <section id="admin-panel" role="tabpanel" aria-labelledby={`admin-tab-${tab}`} className="mt-6">
@@ -191,7 +195,8 @@ function Search({ label, value, onChange }) {
 }
 
 function Loading({ items, error, load, empty, children }) {
-  if (error && !items) return <ErrorState error={error} onRetry={() => load()} title="This list didn’t load" />;
+  const { t } = useLanguage();
+  if (error && !items) return <ErrorState error={error} onRetry={() => load()} title={t('admin.listLoadError')} />;
   if (!items) return <ListSkeleton rows={3} />;
   if (items.length === 0) return <EmptyState title={empty} />;
   return children;
@@ -200,6 +205,7 @@ function Loading({ items, error, load, empty, children }) {
 // ------------------------------------------------------------------------------------- events
 
 function AdminEvents() {
+  const { lang, t } = useLanguage();
   const { items, error, load } = useList(adminApi.events);
   usePolling(() => load(), 15000, items !== null);
   const action = useAction(load);
@@ -226,15 +232,15 @@ function AdminEvents() {
   const submitCancel = (event) => {
     event.preventDefault();
     if (reason.trim().length < 5) {
-      setReasonError('Write a reason of at least 5 characters.');
+      setReasonError(t('admin.errReason'));
       return;
     }
     action.run(() => adminApi.cancel(cancelling.event_id, reason.trim()), close);
   };
 
   return (
-    <Loading items={items} error={error} load={load} empty="No events yet">
-      <Search label="Search events or clubs" value={query} onChange={setQuery} />
+    <Loading items={items} error={error} load={load} empty={t('admin.noEvents')}>
+      <Search label={t('admin.searchEvents')} value={query} onChange={setQuery} />
       <ul className="divide-y divide-rule border-y border-rule">
         {shown.map((event) => {
           const ended = hasEnded(event, now);
@@ -247,37 +253,37 @@ function AdminEvents() {
                   </Link>
                 </h2>
                 <p className="mt-1 text-[0.925rem] text-ink-2">
-                  {formatShortDate(event.date)} · {timeRange(event)} · <span lang={contentLang(event.club_name)}>{event.club_name}</span> ·{' '}
-                  {event.participant_count} / {event.capacity} registered
-                  {ended && ' · Ended'}
+                  {formatShortDate(event.date, lang)} · {timeRange(event)} · <span lang={contentLang(event.club_name)}>{event.club_name}</span> ·{' '}
+                  {event.participant_count} / {event.capacity} {t('admin.registered')}
+                  {ended && ` · ${t('common.ended')}`}
                 </p>
                 {event.is_cancelled && (
                   <p className="mt-2 text-sm">
-                    <span className="font-semibold text-danger">Cancelled.</span>{' '}
+                    <span className="font-semibold text-danger">{t('common.cancelled')}.</span>{' '}
                     <span lang={contentLang(event.cancellation_reason)}>{event.cancellation_reason}</span>
                   </p>
                 )}
               </div>
               <div className="flex flex-wrap gap-2 md:justify-end">
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPeople(event)}>
-                  Participants
+                  {t('common.participants')}
                 </button>
                 {event.is_cancelled ? (
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRestoring(event)}>
-                    Restore
+                    {t('admin.restore')}
                   </button>
                 ) : (
                   !ended && (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCancelling(event)}>
-                      Cancel event
+                      {t('admin.cancelEvent')}
                     </button>
                   )
                 )}
                 <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-quiet btn-sm">
-                  Edit
+                  {t('common.edit')}
                 </Link>
                 <button type="button" className="btn btn-quiet btn-sm text-danger" onClick={() => setDeleting(event)}>
-                  Delete
+                  {t('common.delete')}
                 </button>
               </div>
             </li>
@@ -290,13 +296,10 @@ function AdminEvents() {
       <Dialog open={Boolean(cancelling)} onClose={action.busy ? undefined : close} labelledBy="cancel-title" className="w-[min(32rem,calc(100vw-2rem))]">
         <form onSubmit={submitCancel} noValidate className="p-6 sm:p-7">
           <h2 id="cancel-title" className="text-2xl">
-            Cancel this event?
+            {t('admin.cancelTitle')}
           </h2>
-          <p className="mt-2 text-ink-2">
-            “{cancelling?.title}” closes for registration. The club’s organizers are told at once and see your reason;
-            students only see that it was cancelled.
-          </p>
-          <Field label="Reason" error={reasonError} className="mt-4">
+          <p className="mt-2 text-ink-2">{t('admin.cancelBody', { title: cancelling?.title })}</p>
+          <Field label={t('admin.reason')} error={reasonError} className="mt-4">
             <textarea
               className="input"
               rows={4}
@@ -316,10 +319,10 @@ function AdminEvents() {
           )}
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button type="button" className="btn btn-secondary" onClick={close} disabled={action.busy}>
-              Keep the event
+              {t('admin.keepEvent')}
             </button>
             <button type="submit" className="btn btn-danger" disabled={action.busy}>
-              {action.busy ? 'Working…' : 'Cancel event'}
+              {action.busy ? t('common.working') : t('admin.cancelEvent')}
             </button>
           </div>
         </form>
@@ -327,29 +330,26 @@ function AdminEvents() {
 
       <ConfirmDialog
         open={Boolean(restoring)}
-        title="Restore this event?"
-        confirmLabel="Restore event"
+        title={t('admin.restoreTitle')}
+        confirmLabel={t('admin.restoreConfirm')}
         tone="primary"
         busy={action.busy}
         onCancel={close}
         onConfirm={() => action.run(() => adminApi.restore(restoring.event_id), close)}
       >
-        <p>“{restoring?.title}” will be open again and the cancellation notice disappears.</p>
+        <p>{t('admin.restoreBody', { title: restoring?.title })}</p>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
       </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        title="Delete this event?"
-        confirmLabel="Delete event"
+        title={t('dash.deleteTitle')}
+        confirmLabel={t('dash.deleteConfirm')}
         busy={action.busy}
         onCancel={close}
         onConfirm={() => action.run(() => eventApi.remove(deleting.event_id), close)}
       >
-        <p>
-          “{deleting?.title}” and its registrations are removed for good. To keep a record and give a reason, use
-          “Cancel event” instead.
-        </p>
+        <p>{t('admin.deleteEventBody', { title: deleting?.title })}</p>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
       </ConfirmDialog>
     </Loading>
@@ -359,6 +359,7 @@ function AdminEvents() {
 // -------------------------------------------------------------------------------------- clubs
 
 function AdminClubs() {
+  const { t } = useLanguage();
   const { items, error, load } = useList(adminApi.clubs);
   const organizers = useList(adminApi.organizers);
   const action = useAction(async () => {
@@ -377,7 +378,7 @@ function AdminClubs() {
   const onCreate = async (event) => {
     event.preventDefault();
     if (!name.trim()) {
-      setCreateError('Enter a club name.');
+      setCreateError(t('admin.errClubName'));
       return;
     }
     setBusy(true);
@@ -403,7 +404,7 @@ function AdminClubs() {
 
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <Loading items={items} error={error} load={load} empty="No clubs yet">
+      <Loading items={items} error={error} load={load} empty={t('admin.noClubs')}>
         <ul className="space-y-4 self-start">
           {items?.map((club) => {
             const members = (organizers.items ?? []).filter((o) => inClub(o, club.club_id));
@@ -416,8 +417,8 @@ function AdminClubs() {
                       {club.name}
                     </h2>
                     <p className="text-sm text-ink-2">
-                      {club.organizer_count} {club.organizer_count === 1 ? 'organizer' : 'organizers'} ·{' '}
-                      {club.event_count} {club.event_count === 1 ? 'event' : 'events'}
+                      {club.organizer_count} {club.organizer_count === 1 ? t('admin.orgSingular') : t('admin.orgPlural')} ·{' '}
+                      {club.event_count} {club.event_count === 1 ? t('feed.eventSingular') : t('feed.eventPlural')}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -429,16 +430,16 @@ function AdminClubs() {
                         setNewName(club.name);
                       }}
                     >
-                      Rename
+                      {t('admin.rename')}
                     </button>
                     <button
                       type="button"
                       className="btn btn-quiet btn-sm text-danger"
                       disabled={inUse}
-                      title={inUse ? 'Only a club with no organizers and no events can be deleted' : undefined}
+                      title={inUse ? t('admin.deleteClubDisabled') : undefined}
                       onClick={() => setDeleting(club)}
                     >
-                      Delete
+                      {t('common.delete')}
                     </button>
                   </div>
                 </div>
@@ -456,20 +457,23 @@ function AdminClubs() {
                         type="button"
                         className="btn btn-quiet btn-sm"
                         disabled={o.clubs.length === 1}
-                        title={o.clubs.length === 1 ? 'An organizer must stay in at least one club' : undefined}
+                        title={o.clubs.length === 1 ? t('admin.removeOrgDisabled') : undefined}
                         onClick={() => setRemoving({ organizer: o, club })}
                       >
-                        Remove
+                        {t('common.remove')}
                       </button>
                     </li>
                   ))}
                 </ul>
-                <button type="button" className="btn btn-secondary btn-sm mt-3" onClick={() => {
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm mt-3"
+                  onClick={() => {
                     setChosen('');
                     setAddingTo(club);
                   }}
                 >
-                  Add organizer
+                  {t('admin.addOrganizer')}
                 </button>
               </li>
             );
@@ -478,30 +482,30 @@ function AdminClubs() {
       </Loading>
 
       <form onSubmit={onCreate} noValidate className="space-y-4 self-start rounded-lg border border-rule bg-paper-2 p-5">
-        <h2 className="text-2xl">New club</h2>
-        <Field label="Club name" error={createError}>
+        <h2 className="text-2xl">{t('admin.newClub')}</h2>
+        <Field label={t('admin.clubName')} error={createError}>
           <input className="input" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
         </Field>
         <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-          {busy ? 'Creating…' : 'Create club'}
+          {busy ? t('admin.creating') : t('admin.createClub')}
         </button>
       </form>
 
       <ConfirmDialog
         open={Boolean(addingTo)}
-        title={`Add an organizer to ${addingTo?.name ?? ''}`}
-        confirmLabel="Add to club"
+        title={t('admin.addToClubTitle', { club: addingTo?.name ?? '' })}
+        confirmLabel={t('admin.addToClubConfirm')}
         tone="primary"
         busy={action.busy}
         onCancel={close}
         onConfirm={() => chosen && action.run(() => adminApi.addToClub(addingTo.club_id, Number(chosen)), close)}
       >
         {addingTo && (organizers.items ?? []).every((o) => inClub(o, addingTo.club_id)) ? (
-          <p>Every organizer is already in this club. Create new accounts in the Organizers tab.</p>
+          <p>{t('admin.allInClub')}</p>
         ) : (
-          <Field label="Organizer" hint="New accounts are created in the Organizers tab.">
+          <Field label={t('role.ORGANIZER')} hint={t('admin.orgSelectHint')}>
             <select className="input" value={chosen} onChange={(e) => setChosen(e.target.value)}>
-              <option value="">Choose an organizer…</option>
+              <option value="">{t('admin.chooseOrganizer')}</option>
               {addingTo &&
                 organizers.items
                   ?.filter((o) => !inClub(o, addingTo.club_id))
@@ -518,14 +522,14 @@ function AdminClubs() {
 
       <ConfirmDialog
         open={Boolean(renaming)}
-        title="Rename club"
-        confirmLabel="Save name"
+        title={t('admin.renameTitle')}
+        confirmLabel={t('admin.saveName')}
         tone="primary"
         busy={action.busy}
         onCancel={close}
         onConfirm={() => action.run(() => adminApi.renameClub(renaming.club_id, newName.trim()), close)}
       >
-        <Field label="New name">
+        <Field label={t('admin.newName')}>
           <input className="input" value={newName} maxLength={120} onChange={(e) => setNewName(e.target.value)} />
         </Field>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
@@ -533,29 +537,27 @@ function AdminClubs() {
 
       <ConfirmDialog
         open={Boolean(removing)}
-        title="Remove from this club?"
-        confirmLabel="Remove"
+        title={t('admin.removeFromClubTitle')}
+        confirmLabel={t('common.remove')}
         busy={action.busy}
         onCancel={close}
         onConfirm={() =>
           action.run(() => adminApi.removeFromClub(removing.club.club_id, removing.organizer.user_id), close)
         }
       >
-        <p>
-          {removing?.organizer.email} can no longer manage {removing?.club.name}’s events. The account stays.
-        </p>
+        <p>{t('admin.removeFromClubBody', { email: removing?.organizer.email, club: removing?.club.name })}</p>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
       </ConfirmDialog>
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        title="Delete this club?"
-        confirmLabel="Delete club"
+        title={t('admin.deleteClubTitle')}
+        confirmLabel={t('admin.deleteClubConfirm')}
         busy={action.busy}
         onCancel={close}
         onConfirm={() => action.run(() => adminApi.deleteClub(deleting.club_id), close)}
       >
-        <p>“{deleting?.name}” is removed.</p>
+        <p>{t('admin.deleteClubBody', { name: deleting?.name })}</p>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
       </ConfirmDialog>
     </div>
@@ -570,6 +572,7 @@ const EMPTY_ORGANIZER = { full_name: '', email: '', password: '', club_name: '',
 
 /** New organizer account. The first club is chosen (or typed) here; more can be added in the Clubs tab. */
 function OrganizerForm({ clubs, onCreated }) {
+  const { t } = useLanguage();
   const [form, setForm] = useState(EMPTY_ORGANIZER);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
@@ -594,7 +597,7 @@ function OrganizerForm({ clubs, onCreated }) {
     } catch (err) {
       const mapped = fieldErrors(err);
       setErrors(mapped);
-      setFormError(Object.keys(mapped).length ? 'Check the highlighted fields.' : errorMessage(err));
+      setFormError(Object.keys(mapped).length ? t('admin.checkHighlighted') : errorMessage(err));
       focusFirstInvalid(formRef.current);
     } finally {
       setBusy(false);
@@ -603,16 +606,16 @@ function OrganizerForm({ clubs, onCreated }) {
 
   return (
     <form ref={formRef} onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
-      <Field label="Full name" error={errors.full_name}>
+      <Field label={t('register.fullName')} error={errors.full_name}>
         <input className="input" value={form.full_name} maxLength={120} onChange={setField('full_name')} />
       </Field>
-      <Field label="Email" error={errors.email}>
+      <Field label={t('login.email')} error={errors.email}>
         <input className="input" type="email" autoComplete="off" value={form.email} onChange={setField('email')} />
       </Field>
-      <Field label="Password" error={errors.password} hint="An uppercase letter, a lowercase letter and a number.">
+      <Field label={t('login.password')} error={errors.password} hint={t('admin.passwordHint')}>
         <input className="input" type="password" autoComplete="new-password" value={form.password} onChange={setField('password')} />
       </Field>
-      <Field label="Club" error={errors.club_name} hint="Pick a club or type a new name.">
+      <Field label={t('editor.club')} error={errors.club_name} hint={t('admin.clubHint')}>
         <input className="input" list="club-names" maxLength={120} value={form.club_name} onChange={setField('club_name')} />
       </Field>
       <datalist id="club-names">
@@ -627,12 +630,12 @@ function OrganizerForm({ clubs, onCreated }) {
           checked={form.is_student}
           onChange={setField('is_student')}
         />
-        <span>Also a student (can attend events). Leave off for companies.</span>
+        <span>{t('admin.alsoStudent')}</span>
       </label>
       {formError && <Notice tone="error">{formError}</Notice>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? 'Creating…' : 'Create organizer'}
+          {busy ? t('admin.creating') : t('admin.createOrganizer')}
         </button>
       </div>
     </form>
@@ -640,6 +643,7 @@ function OrganizerForm({ clubs, onCreated }) {
 }
 
 function AdminOrganizers() {
+  const { t } = useLanguage();
   const { items, error, load } = useList(adminApi.organizers);
   const action = useAction(load);
   const [clubs, setClubs] = useState([]);
@@ -661,7 +665,7 @@ function AdminOrganizers() {
 
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <Loading items={items} error={error} load={load} empty="No organizer accounts yet">
+      <Loading items={items} error={error} load={load} empty={t('admin.noOrganizers')}>
         <ul className="divide-y divide-rule self-start border-y border-rule">
           {items?.map((o) => (
             <li key={o.user_id} className="flex flex-wrap items-center justify-between gap-3 py-4">
@@ -675,10 +679,10 @@ function AdminOrganizers() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => setResetting(o)}>
-                  Reset password
+                  {t('admin.resetPassword')}
                 </button>
                 <button type="button" className="btn btn-quiet btn-sm text-danger" onClick={() => setDeleting(o)}>
-                  Delete
+                  {t('common.delete')}
                 </button>
               </div>
             </li>
@@ -687,11 +691,11 @@ function AdminOrganizers() {
       </Loading>
 
       <div className="self-start rounded-lg border border-rule bg-paper-2 p-5">
-        <h2 className="text-2xl">New organizer</h2>
+        <h2 className="text-2xl">{t('admin.newOrganizer')}</h2>
         <OrganizerForm
           clubs={clubs}
           onCreated={async (organizer) => {
-            setCreated(`${organizer.email} can now log in as an organizer of ${organizer.clubs[0].name}.`);
+            setCreated(t('admin.organizerCreated', { email: organizer.email, club: organizer.clubs[0].name }));
             await load();
           }}
         />
@@ -704,15 +708,15 @@ function AdminOrganizers() {
 
       <ConfirmDialog
         open={Boolean(resetting)}
-        title="Set a new password"
-        confirmLabel="Save password"
+        title={t('admin.resetPwTitle')}
+        confirmLabel={t('admin.savePassword')}
         tone="primary"
         busy={action.busy}
         onCancel={close}
         onConfirm={() => action.run(() => adminApi.resetPassword(resetting.user_id, newPassword), close)}
       >
-        <p>For {resetting?.email}. Tell them the new password yourself.</p>
-        <Field label="New password" className="mt-4" hint="An uppercase letter, a lowercase letter and a number.">
+        <p>{t('admin.resetPwBody', { email: resetting?.email })}</p>
+        <Field label={t('admin.newPassword')} className="mt-4" hint={t('admin.passwordHint')}>
           <input className="input" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
         </Field>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
@@ -720,13 +724,13 @@ function AdminOrganizers() {
 
       <ConfirmDialog
         open={Boolean(deleting)}
-        title="Delete this organizer?"
-        confirmLabel="Delete account"
+        title={t('admin.deleteOrgTitle')}
+        confirmLabel={t('admin.deleteAccount')}
         busy={action.busy}
         onCancel={close}
         onConfirm={() => action.run(() => adminApi.deleteOrganizer(deleting.user_id), close)}
       >
-        <p>{deleting?.email} can no longer log in. The club and its events stay.</p>
+        <p>{t('admin.deleteOrgBody', { email: deleting?.email })}</p>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
       </ConfirmDialog>
     </div>
@@ -736,6 +740,7 @@ function AdminOrganizers() {
 // ----------------------------------------------------------------------------------- students
 
 function AdminStudents() {
+  const { t } = useLanguage();
   const { items, error, load } = useList(adminApi.students);
   const action = useAction(load);
   const [query, setQuery] = useState('');
@@ -748,8 +753,8 @@ function AdminStudents() {
   };
 
   return (
-    <Loading items={items} error={error} load={load} empty="No students have registered yet">
-      <Search label="Search by name or email" value={query} onChange={setQuery} />
+    <Loading items={items} error={error} load={load} empty={t('admin.noStudents')}>
+      <Search label={t('admin.searchStudents')} value={query} onChange={setQuery} />
       <ul className="divide-y divide-rule border-y border-rule">
         {shown.map((s) => (
           <li key={s.user_id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
@@ -758,26 +763,25 @@ function AdminStudents() {
                 {s.full_name}
               </p>
               <p className="break-all text-sm text-ink-2">
-                {s.email} · {s.registration_count} {s.registration_count === 1 ? 'registration' : 'registrations'}
+                {s.email} · {s.registration_count}{' '}
+                {s.registration_count === 1 ? t('admin.regSingular') : t('admin.regPlural')}
               </p>
             </div>
             <button type="button" className="btn btn-quiet btn-sm text-danger" onClick={() => setDeleting(s)}>
-              Delete
+              {t('common.delete')}
             </button>
           </li>
         ))}
       </ul>
       <ConfirmDialog
         open={Boolean(deleting)}
-        title="Delete this student?"
-        confirmLabel="Delete account"
+        title={t('admin.deleteStudentTitle')}
+        confirmLabel={t('admin.deleteAccount')}
         busy={action.busy}
         onCancel={close}
         onConfirm={() => action.run(() => adminApi.deleteStudent(deleting.user_id), close)}
       >
-        <p>
-          {deleting?.email} and all of their data are removed, and their spots are given back. This cannot be undone.
-        </p>
+        <p>{t('admin.deleteStudentBody', { email: deleting?.email })}</p>
         {action.error && <p className="mt-3 text-danger">{action.error}</p>}
       </ConfirmDialog>
     </Loading>

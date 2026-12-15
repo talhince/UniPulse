@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { eventApi, organizerApi } from '../api/services.js';
+import { useLanguage } from '../context/LanguageContext.jsx';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
@@ -23,7 +24,8 @@ const LIVE_REFRESH_MS = 10000;
  * with live participant counts and Create / Edit / Delete actions.
  */
 export default function ClubDashboard() {
-  useDocumentTitle('Club dashboard');
+  const { t } = useLanguage();
+  useDocumentTitle(t('dash.title'));
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -49,26 +51,23 @@ export default function ClubDashboard() {
     }
   }, [location, navigate]);
 
-  const load = useCallback(
-    async (signal) => {
-      try {
-        const [mine, all] = await Promise.all([organizerApi.myClubs(signal), eventApi.list({}, signal)]);
-        const ids = new Set(mine.map((c) => c.club_id));
-        const data = all.filter((e) => ids.has(e.club_id));
-        setClubs(mine);
-        setEvents(data);
-        if (data.some((e) => e.is_cancelled)) {
-          const notices = await organizerApi.notifications(signal);
-          setReasons(Object.fromEntries(notices.map((n) => [n.event_id, n.reason])));
-        }
-        setError(null);
-        setNow(campusNow());
-      } catch (err) {
-        if (err.name !== 'AbortError') setError(err);
+  const load = useCallback(async (signal) => {
+    try {
+      const [mine, all] = await Promise.all([organizerApi.myClubs(signal), eventApi.list({}, signal)]);
+      const ids = new Set(mine.map((c) => c.club_id));
+      const data = all.filter((e) => ids.has(e.club_id));
+      setClubs(mine);
+      setEvents(data);
+      if (data.some((e) => e.is_cancelled)) {
+        const notices = await organizerApi.notifications(signal);
+        setReasons(Object.fromEntries(notices.map((n) => [n.event_id, n.reason])));
       }
-    },
-    [],
-  );
+      setError(null);
+      setNow(campusNow());
+    } catch (err) {
+      if (err.name !== 'AbortError') setError(err);
+    }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,7 +100,7 @@ export default function ClubDashboard() {
     try {
       await eventApi.remove(deleteTarget.event_id);
       setEvents((prev) => prev.filter((e) => e.event_id !== deleteTarget.event_id));
-      setFlash({ tone: 'success', text: `“${deleteTarget.title}” was deleted.` });
+      setFlash({ tone: 'success', text: t('dash.deleted', { title: deleteTarget.title }) });
       setDeleteTarget(null);
     } catch (err) {
       setDeleteError(errorMessage(err));
@@ -120,13 +119,11 @@ export default function ClubDashboard() {
       <header className="animate-rise flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           {clubs.length > 0 && <p className="text-ink-2">{clubs.map((c) => c.name).join(' · ')}</p>}
-          <h1 className="mt-1 text-[2.75rem] leading-none sm:text-6xl">Club dashboard</h1>
-          <p className="mt-4 max-w-xl text-lg text-ink-2">
-            Publish events, update details and follow attendance live.
-          </p>
+          <h1 className="mt-1 text-[2.75rem] leading-none sm:text-6xl">{t('dash.title')}</h1>
+          <p className="mt-4 max-w-xl text-lg text-ink-2">{t('dash.subtitle')}</p>
         </div>
         <Link to="/dashboard/new" className="btn btn-primary self-start sm:self-end">
-          <IconPlus width={17} height={17} /> Create event
+          <IconPlus width={17} height={17} /> {t('dash.createEvent')}
         </Link>
       </header>
 
@@ -134,17 +131,17 @@ export default function ClubDashboard() {
       {events !== null && (
         <dl className="mt-10 grid grid-cols-3 gap-6 border-y border-rule py-5 sm:max-w-xl">
           <div>
-            <dt className="text-sm text-ink-2">Upcoming</dt>
+            <dt className="text-sm text-ink-2">{t('dash.upcoming')}</dt>
             <dd className="nums mt-1 font-serif text-3xl text-ink">{upcoming.length}</dd>
           </div>
           <div>
             <dt className="flex items-center gap-1.5 text-sm text-ink-2">
-              <span className="live-dot" aria-hidden="true" /> Registered (upcoming)
+              <span className="live-dot" aria-hidden="true" /> {t('dash.registeredUpcoming')}
             </dt>
             <dd className="nums mt-1 font-serif text-3xl text-ink">{totalUpcomingParticipants}</dd>
           </div>
           <div>
-            <dt className="text-sm text-ink-2">Past</dt>
+            <dt className="text-sm text-ink-2">{t('dash.past')}</dt>
             <dd className="nums mt-1 font-serif text-3xl text-ink">{past.length}</dd>
           </div>
         </dl>
@@ -161,12 +158,12 @@ export default function ClubDashboard() {
       <div className="mt-8">
         <Tabs
           idPrefix="club-events"
-          label="Club events"
+          label={t('dash.tabsLabel')}
           active={tab}
           onChange={(id) => setParams(id === 'past' ? { tab: 'past' } : {}, { replace: true })}
           tabs={[
-            { id: 'upcoming', label: 'Upcoming', count: events ? upcoming.length : undefined },
-            { id: 'past', label: 'Past', count: events ? past.length : undefined },
+            { id: 'upcoming', label: t('dash.upcoming'), count: events ? upcoming.length : undefined },
+            { id: 'past', label: t('dash.past'), count: events ? past.length : undefined },
           ]}
         />
       </div>
@@ -179,7 +176,7 @@ export default function ClubDashboard() {
       >
         {error && events === null ? (
           <div className="mt-8">
-            <ErrorState error={error} onRetry={() => load()} title="Your club’s events didn’t load" />
+            <ErrorState error={error} onRetry={() => load()} title={t('dash.loadError')} />
           </div>
         ) : events === null ? (
           <div className="mt-8">
@@ -189,19 +186,17 @@ export default function ClubDashboard() {
           <div className="mt-8">
             {tab === 'upcoming' ? (
               <EmptyState
-                title="No upcoming events"
+                title={t('dash.emptyUpcomingTitle')}
                 action={
                   <Link to="/dashboard/new" className="btn btn-primary">
-                    <IconPlus width={17} height={17} /> Create event
+                    <IconPlus width={17} height={17} /> {t('dash.createEvent')}
                   </Link>
                 }
               >
-                Publish your club’s next event so students can find and attend it.
+                {t('dash.emptyUpcomingBody')}
               </EmptyState>
             ) : (
-              <EmptyState title="No past events yet">
-                Once an event’s end time passes, it moves here automatically.
-              </EmptyState>
+              <EmptyState title={t('dash.emptyPastTitle')}>{t('dash.emptyPastBody')}</EmptyState>
             )}
           </div>
         ) : (
@@ -228,8 +223,8 @@ export default function ClubDashboard() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete this event?"
-        confirmLabel="Delete event"
+        title={t('dash.deleteTitle')}
+        confirmLabel={t('dash.deleteConfirm')}
         tone="danger"
         busy={deleteBusy}
         onCancel={() => {
@@ -238,20 +233,24 @@ export default function ClubDashboard() {
         }}
         onConfirm={onConfirmDelete}
       >
-        <p>“{deleteTarget?.title}” will be removed for everyone. This cannot be undone.</p>
+        <p>{t('dash.deleteBody', { title: deleteTarget?.title })}</p>
         {deleteTarget && !hasEnded(deleteTarget, now) && deleteTarget.participant_count > 0 && (
           <p className="mt-2 font-semibold text-ink">
-            {deleteTarget.participant_count} registered{' '}
-            {deleteTarget.participant_count === 1 ? 'student' : 'students'} will see a cancellation notice.
+            {t('dash.deleteUpcomingWarn', {
+              count: deleteTarget.participant_count,
+              unit: deleteTarget.participant_count === 1 ? t('dash.studentSingular') : t('dash.studentPlural'),
+            })}
           </p>
         )}
         {deleteTarget && hasEnded(deleteTarget, now) && deleteTarget.participant_count > 0 && (
           <p className="mt-2 font-semibold text-ink">
-            It will also disappear from the past events of {deleteTarget.participant_count} registered{' '}
-            {deleteTarget.participant_count === 1 ? 'student' : 'students'}.
+            {t('dash.deletePastWarn', {
+              count: deleteTarget.participant_count,
+              unit: deleteTarget.participant_count === 1 ? t('dash.studentSingular') : t('dash.studentPlural'),
+            })}
           </p>
         )}
-        <p className="mt-2 text-sm">Students who saved it to Google Calendar need to remove it there themselves.</p>
+        <p className="mt-2 text-sm">{t('dash.deleteCalendarNote')}</p>
         {deleteError && (
           <div className="mt-4">
             <Notice tone="error">{deleteError}</Notice>
@@ -263,7 +262,8 @@ export default function ClubDashboard() {
 }
 
 function DashboardEventRow({ event, now, showClub, reason, onParticipants, onDelete }) {
-  const parts = dateParts(event.date);
+  const { lang, t } = useLanguage();
+  const parts = dateParts(event.date, lang);
   const ended = hasEnded(event, now);
   const live = !ended && !event.is_cancelled && isHappeningNow(event, now);
 
@@ -287,7 +287,7 @@ function DashboardEventRow({ event, now, showClub, reason, onParticipants, onDel
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.925rem] text-ink-2">
           <span className="inline-flex items-center gap-1.5">
             <span className={`cat-dot cat-${categoryTone(event.category)}`} aria-hidden="true" />
-            {categoryLabel(event.category)}
+            {categoryLabel(event.category, lang)}
           </span>
           <span aria-hidden="true" className="text-ink-3">
             ·
@@ -307,14 +307,14 @@ function DashboardEventRow({ event, now, showClub, reason, onParticipants, onDel
                 ·
               </span>
               <span className="inline-flex items-center gap-1.5 font-medium text-moss">
-                <span className="live-dot" aria-hidden="true" /> Happening now
+                <span className="live-dot" aria-hidden="true" /> {t('common.happeningNow')}
               </span>
             </>
           )}
         </p>
         {event.is_cancelled && (
           <p className="mt-2 text-sm">
-            <span className="font-semibold text-danger">Cancelled by SKS.</span>{' '}
+            <span className="font-semibold text-danger">{t('dash.cancelledBySks')}</span>{' '}
             {reason && <span lang={contentLang(reason)}>{reason}</span>}
           </p>
         )}
@@ -331,22 +331,22 @@ function DashboardEventRow({ event, now, showClub, reason, onParticipants, onDel
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onParticipants}>
-          Participants
+          {t('common.participants')}
         </button>
         {!event.is_cancelled && (
           <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary btn-sm">
-            Edit
+            {t('common.edit')}
           </Link>
         )}
         <Link to="/dashboard/new" state={{ template: event }} className="btn btn-quiet btn-sm">
-          Duplicate
+          {t('dash.duplicate')}
         </Link>
         <button
           type="button"
           className="btn btn-quiet btn-sm text-danger hover:bg-danger-soft hover:text-danger"
           onClick={onDelete}
         >
-          Delete
+          {t('common.delete')}
         </button>
       </div>
     </li>
