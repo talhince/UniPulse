@@ -9,6 +9,7 @@ import ClubDashboard from './pages/ClubDashboard.jsx';
 import EventEditor from './pages/EventEditor.jsx';
 import WordleGame from './pages/WordleGame.jsx';
 import NotFound from './pages/NotFound.jsx';
+import AdminPage from './pages/AdminPage.jsx';
 
 /**
  * Pages from the D3 SDD component diagram:
@@ -49,7 +50,7 @@ export default function App() {
         <Route
           path="dashboard/events/:eventId/edit"
           element={
-            <RequireAuth role="ORGANIZER">
+            <RequireAuth role={['ORGANIZER', 'ADMIN']}>
               <EventEditor />
             </RequireAuth>
           }
@@ -62,6 +63,8 @@ export default function App() {
             </RequireAuth>
           }
         />
+        {/* SKS staff: has its own sign-in form and is not linked for anyone else. */}
+        <Route path="admin" element={<AdminPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

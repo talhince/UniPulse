@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../context/AuthContext.jsx';
+import { ParticleBackground } from './ParticleBackground.jsx';
+import { OrganizerNotices } from './OrganizerNotices.jsx';
+import { OrganizerPrivacy } from './OrganizerPrivacy.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
 
 /** Navigation depends on the session state (D3 User Session state machine). */
 function useNavItems() {
-  const { isStudent, isOrganizer, isLoggedIn } = useAuth();
+  const { isStudent, isOrganizer, isAdmin, isLoggedIn } = useAuth();
   const items = [{ to: '/', label: 'Events', end: true }];
   if (isStudent) items.push({ to: '/my-events', label: 'My events' });
   if (isOrganizer) items.push({ to: '/dashboard', label: 'Club dashboard' });
-  if (isLoggedIn) items.push({ to: '/wordle', label: 'Wordle' });
+  if (isAdmin) items.push({ to: '/admin', label: 'Admin panel' });
+  else if (isLoggedIn) items.push({ to: '/wordle', label: 'Wordle' });
   return items;
 }
 
@@ -38,16 +42,23 @@ const navClass = ({ isActive }) =>
 function Header() {
   const { isLoggedIn, user, role, logout } = useAuth();
   const items = useNavItems();
-  const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Close the mobile menu after navigating.
-  useEffect(() => setMenuOpen(false), [location.pathname]);
+  // Close the mobile menu after navigating, and on Escape.
+  useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event) => event.key === 'Escape' && setMenuOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
+  // A full load, not navigate(): otherwise the route guard of the page being left redirects
+  // to /login?next=... first, and the next user to log in would be sent to that page.
   const onLogout = () => {
     logout();
-    navigate('/');
+    window.location.replace('/');
   };
 
   const loginTarget = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
@@ -55,7 +66,7 @@ function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur-[2px]">
       <div className="shell flex h-16 items-center gap-6">
-        <Link to="/" className="flex items-baseline gap-2" aria-label="UniPulse, all events">
+        <Link to="/" className="flex min-h-11 items-center gap-2" aria-label="UniPulse, all events">
           <span className="font-serif text-[1.6rem] italic leading-none tracking-tight text-ink">UniPulse</span>
         </Link>
 
@@ -73,7 +84,7 @@ function Header() {
             <>
               <span className="max-w-48 truncate pl-2 text-sm text-ink-2" title={user?.email}>
                 {user?.full_name}
-                <span className="text-ink-3"> · {role === 'ORGANIZER' ? 'Organizer' : 'Student'}</span>
+                <span className="text-ink-3"> · {{ ORGANIZER: 'Organizer', ADMIN: 'SKS admin' }[role] ?? 'Student'}</span>
               </span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={onLogout}>
                 Log out
@@ -103,7 +114,11 @@ function Header() {
 
       {menuOpen && (
         <div id="mobile-menu" className="animate-fade border-t border-rule bg-paper md:hidden">
-          <nav aria-label="Main" className="shell flex flex-col py-3">
+          <nav
+            aria-label="Main"
+            className="shell flex flex-col py-3"
+            onClick={(event) => event.target.closest('a') && setMenuOpen(false)}
+          >
             {items.map((item) => (
               <NavLink
                 key={item.to}
@@ -151,6 +166,7 @@ function Footer() {
 }
 
 export default function Layout() {
+  const { isOrganizer, isStudent } = useAuth();
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -159,6 +175,9 @@ export default function Layout() {
       >
         Skip to content
       </a>
+      <ParticleBackground />
+      {isOrganizer && <OrganizerNotices />}
+      {isOrganizer && isStudent && <OrganizerPrivacy />}
       <Header />
       <main id="main" className="flex-1">
         <Outlet />

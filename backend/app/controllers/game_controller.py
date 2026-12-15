@@ -2,7 +2,6 @@
 
 import hashlib
 import hmac
-import unicodedata
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter
@@ -20,19 +19,20 @@ from app.schemas import (
     LetterResult,
     WordleGuessRequest,
     WordleGuessResponse,
+    WordleRow,
     WordleStatsResponse,
+    WordleTodayResponse,
 )
-from app.wordle_words import ANSWERS
+from app.wordle_words import ALLOWED, ANSWERS
 
 WORD_LENGTH = 5
 MAX_ATTEMPTS = 6
-ALPHABET = frozenset("abcçdefgğhıijklmnoöprsştuüvyzqwx")
+ALPHABET = frozenset("abcdefghijklmnopqrstuvwxyz")
 
 
 def normalize_guess(raw: str) -> str:
-    """Turkish-aware lowercasing: İ -> i and I -> ı (str.lower() gets both wrong)."""
-    text = unicodedata.normalize("NFC", raw.strip())
-    return text.replace("İ", "i").replace("I", "ı").lower()
+    """Lowercase. A Turkish keyboard types dotless "ı" / dotted "İ" on the I key; both mean "i"."""
+    return raw.strip().replace("İ", "i").replace("ı", "i").lower()
 
 
 def daily_word(day: date) -> str:
@@ -78,6 +78,8 @@ class GameController:
         guess = normalize_guess(raw_guess)
         if len(guess) != WORD_LENGTH or not set(guess) <= ALPHABET:
             raise api_error(400, "INVALID_GUESS", "Tahmin 5 harften oluşmalıdır.")
+        if guess not in ALLOWED:  # stops players probing letters with random strings
+            raise api_error(400, "NOT_IN_WORD_LIST", "Bu kelime listede yok.")
 
         game = self._lock_todays_game(user.user_id, now_local().date())
         if game.status != WordleStatus.IN_PROGRESS:
@@ -95,6 +97,24 @@ class GameController:
 
         return WordleGuessResponse(
             result=score_guess(guess, game.target_word),
+            status=game.status,
+            attempts=game.attempts,
+        )
+
+    def today(self, user: User) -> WordleTodayResponse:
+        """Today's board, so it survives a change of device. Never creates a game."""
+        game = self.db.scalar(
+            select(WordleGame).where(
+                WordleGame.user_id == user.user_id, WordleGame.game_date == now_local().date()
+            )
+        )
+        if game is None:
+            return WordleTodayResponse(guesses=[], status=WordleStatus.IN_PROGRESS, attempts=0)
+        return WordleTodayResponse(
+            guesses=[
+                WordleRow(guess=guess, result=score_guess(guess, game.target_word))
+                for guess in game.guesses
+            ],
             status=game.status,
             attempts=game.attempts,
         )
@@ -163,6 +183,11 @@ router = APIRouter(prefix="/wordle", tags=["Wordle"])
 @router.post("/guess", response_model=WordleGuessResponse, summary="Günün kelimesi için tahmin")
 def guess(data: WordleGuessRequest, user: CurrentUser, db: DbSession):
     return GameController(db).guess(data.guess, user)
+
+
+@router.get("/today", response_model=WordleTodayResponse, summary="Bugünkü oyunun durumu")
+def today(user: CurrentUser, db: DbSession):
+    return GameController(db).today(user)
 
 
 @router.get("/stats", response_model=WordleStatsResponse, summary="İstatistikler ve Top 3")

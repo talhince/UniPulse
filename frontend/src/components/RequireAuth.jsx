@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext.jsx';
  * The backend enforces the same rules (STUDENT_ONLY / ORGANIZER_ONLY).
  */
 export function RequireAuth({ role, children }) {
-  const { isLoggedIn, role: currentRole } = useAuth();
+  const { isLoggedIn, isStudent, role: currentRole } = useAuth();
   const location = useLocation();
 
   if (!isLoggedIn) {
@@ -15,7 +15,8 @@ export function RequireAuth({ role, children }) {
     return <Navigate to={`/login?next=${next}`} replace />;
   }
 
-  if (role && currentRole !== role) {
+  const allowed = [role].flat().includes(currentRole) || (role === 'STUDENT' && isStudent);
+  if (role && !allowed) {
     const forStudents = role === 'STUDENT';
     return (
       <section className="shell py-20">

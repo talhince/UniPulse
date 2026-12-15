@@ -1,14 +1,14 @@
 /**
  * Thin fetch wrapper for the UniPulse REST API.
  *
- * - Base URL comes from VITE_API_BASE_URL and defaults to the `baseUrl` in /api-contract.json.
+ * - Base URL comes from VITE_API_URL and defaults to the `baseUrl` in /api-contract.json.
  * - Adds the JWT as a Bearer token when a session exists.
  * - Normalises every failure into an ApiError carrying the contract error `code`
  *   ({ detail: { code, message } }), FastAPI validation errors (422) or network errors.
  */
 import { readSession } from '../lib/storage.js';
 
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api').replace(
   /\/+$/,
   '',
 );
@@ -53,7 +53,8 @@ function parseValidationErrors(detail) {
  */
 export async function request(path, { method = 'GET', body, auth = true, signal } = {}) {
   const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isFile = body instanceof Blob; // posters are sent as they are
+  if (body !== undefined) headers['Content-Type'] = isFile ? body.type : 'application/json';
 
   const token = auth ? readSession()?.token : null;
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -63,7 +64,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal 
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined || isFile ? body : JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -94,6 +95,9 @@ export async function request(path, { method = 'GET', body, auth = true, signal 
 
   // A rejected token means the session is over (expired, revoked or user removed).
   if (response.status === 401 && token && unauthorizedHandler) unauthorizedHandler(error);
+
+  // Reopens the privacy notice (see OrganizerPrivacy) when an action was refused for lack of it.
+  if (error.code === 'KVKK_REQUIRED') window.dispatchEvent(new Event('unipulse:kvkk'));
 
   throw error;
 }

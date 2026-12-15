@@ -21,6 +21,14 @@ from app.security import validate_password_strength
 # bcrypt only uses the first 72 bytes of a password.
 MAX_PASSWORD_BYTES = 72
 
+def check_password_rules(value: str) -> str:
+    if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError("Şifre en fazla 72 bayt olabilir.")
+    if not validate_password_strength(value):
+        raise ValueError("Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam içermelidir.")
+    return value
+
+
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -48,11 +56,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def check_password(cls, value: str) -> str:
-        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
-            raise ValueError("Şifre en fazla 72 bayt olabilir.")
-        if not validate_password_strength(value):
-            raise ValueError("Şifre en az 1 büyük harf, 1 küçük harf ve 1 rakam içermelidir.")
-        return value
+        return check_password_rules(value)
 
     @field_validator("kvkk_accepted")
     @classmethod
@@ -79,6 +83,7 @@ class UserOut(BaseModel):
     email: str
     role: UserRole
     club_id: int | None = None  # only for ORGANIZER
+    is_student: bool = False  # may attend events (students, and organizers flagged by SKS)
 
 
 class LoginResponse(BaseModel):
@@ -117,6 +122,8 @@ class EventWrite(BaseModel):
     end_time: dt.time
     location: ShortText
     capacity: int = Field(gt=0, le=1_000_000)
+    # Only used when creating: which of the organizer's clubs the event belongs to.
+    club_id: int | None = None
 
     @field_validator("start_time", "end_time")
     @classmethod
@@ -148,6 +155,8 @@ class EventOut(BaseModel):
     is_full: bool
     club_id: int
     club_name: str
+    image_url: str | None = None
+    is_cancelled: bool = False
 
 
 # --------------------------------------------------------------------------- clubs
@@ -168,9 +177,22 @@ class AttendResponse(BaseModel):
     participant_count: int
 
 
+class CancelResponse(BaseModel):
+    participant_count: int
+
+
+class NoticeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    notice_id: int
+    title: str
+    date: dt.date
+
+
 class MyEventsResponse(BaseModel):
     upcoming: list[EventOut]
     past: list[EventOut]
+    cancelled: list[NoticeOut]
 
 
 class CalendarEntryOut(BaseModel):
@@ -201,6 +223,17 @@ class WordleGuessResponse(BaseModel):
     attempts: int
 
 
+class WordleRow(BaseModel):
+    guess: str
+    result: list[LetterResult]
+
+
+class WordleTodayResponse(BaseModel):
+    guesses: list[WordleRow]
+    status: WordleStatus
+    attempts: int
+
+
 class LeaderboardEntry(BaseModel):
     rank: int
     user_id: int
@@ -214,3 +247,80 @@ class WordleStatsResponse(BaseModel):
     win_rate: float  # percentage, 0-100
     streak: int
     top3: list[LeaderboardEntry]
+
+
+# --------------------------------------------------------------------------- participants & admin
+
+
+class ParticipantOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    registered_at: dt.datetime
+
+
+class OrganizerNotificationOut(BaseModel):
+    event_id: int
+    title: str
+    date: dt.date
+    reason: str
+    cancelled_at: dt.datetime
+    seen: bool
+
+
+class CancelEventRequest(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
+
+
+class AdminEventOut(EventOut):
+    cancellation_reason: str | None
+    cancelled_at: dt.datetime | None
+
+
+class PasswordReset(BaseModel):
+    password: str
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        return check_password_rules(value)
+
+
+class OrganizerCreate(PasswordReset):
+    full_name: Name
+    email: EmailStr
+    club_name: Name
+    is_student: bool = False
+
+
+class PrivacyStatusOut(BaseModel):
+    required: bool
+
+
+class OrganizerAccountOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    clubs: list[ClubOut]
+
+
+class StudentAccountOut(BaseModel):
+    user_id: int
+    full_name: str
+    email: str
+    registration_count: int
+
+
+class ClubWrite(BaseModel):
+    name: Name
+
+
+class AdminClubOut(BaseModel):
+    club_id: int
+    name: str
+    organizer_count: int
+    event_count: int
+
+
+class ClubMember(BaseModel):
+    user_id: int

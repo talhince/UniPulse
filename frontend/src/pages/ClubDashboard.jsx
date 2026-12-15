@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { clubApi, eventApi } from '../api/services.js';
-import { useAuth } from '../context/AuthContext.jsx';
+import { eventApi, organizerApi } from '../api/services.js';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
+import { ParticipantsDialog } from '../components/ParticipantsDialog.jsx';
 import { Tabs } from '../components/Tabs.jsx';
 import { EmptyState, ErrorState, ListSkeleton } from '../components/StateViews.jsx';
 import { IconPlus } from '../components/Icons.jsx';
 import { categoryLabel, categoryTone } from '../lib/categories.js';
 import { errorMessage } from '../lib/errors.js';
+import { contentLang } from '../lib/lang.js';
 import { campusNow, dateParts, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
@@ -23,16 +24,17 @@ const LIVE_REFRESH_MS = 10000;
  */
 export default function ClubDashboard() {
   useDocumentTitle('Club dashboard');
-  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'past' ? 'past' : 'upcoming';
 
   const [events, setEvents] = useState(null);
-  const [clubName, setClubName] = useState(null);
+  const [clubs, setClubs] = useState([]); // an organizer can belong to several
   const [error, setError] = useState(null);
   const [now, setNow] = useState(() => campusNow());
+  const [people, setPeople] = useState(null); // event whose registrations are shown
+  const [reasons, setReasons] = useState({}); // event_id -> why SKS cancelled it
 
   // Flash notice passed from EventEditor after creating or updating an event.
   const [flash, setFlash] = useState(() => location.state?.notice ?? null);
@@ -50,30 +52,29 @@ export default function ClubDashboard() {
   const load = useCallback(
     async (signal) => {
       try {
-        const data = await eventApi.list({ clubId: user.club_id }, signal);
+        const [mine, all] = await Promise.all([organizerApi.myClubs(signal), eventApi.list({}, signal)]);
+        const ids = new Set(mine.map((c) => c.club_id));
+        const data = all.filter((e) => ids.has(e.club_id));
+        setClubs(mine);
         setEvents(data);
+        if (data.some((e) => e.is_cancelled)) {
+          const notices = await organizerApi.notifications(signal);
+          setReasons(Object.fromEntries(notices.map((n) => [n.event_id, n.reason])));
+        }
         setError(null);
         setNow(campusNow());
-        if (data[0]?.club_name) setClubName(data[0].club_name);
       } catch (err) {
         if (err.name !== 'AbortError') setError(err);
       }
     },
-    [user.club_id],
+    [],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     load(controller.signal);
-    clubApi
-      .list(controller.signal)
-      .then((clubs) => {
-        const match = clubs.find((c) => c.club_id === user.club_id);
-        if (match) setClubName(match.name);
-      })
-      .catch(() => {});
     return () => controller.abort();
-  }, [load, user.club_id]);
+  }, [load]);
 
   // Live participant count (SRS US-13, D3 "View Live Participant Count").
   usePolling(() => load(), LIVE_REFRESH_MS, events !== null);
@@ -110,7 +111,7 @@ export default function ClubDashboard() {
   };
 
   const totalUpcomingParticipants = useMemo(
-    () => upcoming.reduce((sum, ev) => sum + ev.participant_count, 0),
+    () => upcoming.reduce((sum, ev) => sum + (ev.is_cancelled ? 0 : ev.participant_count), 0),
     [upcoming],
   );
 
@@ -118,7 +119,7 @@ export default function ClubDashboard() {
     <div className="shell pt-10 sm:pt-14">
       <header className="animate-rise flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          {clubName && <p className="text-ink-2">{clubName}</p>}
+          {clubs.length > 0 && <p className="text-ink-2">{clubs.map((c) => c.name).join(' · ')}</p>}
           <h1 className="mt-1 text-[2.75rem] leading-none sm:text-6xl">Club dashboard</h1>
           <p className="mt-4 max-w-xl text-lg text-ink-2">
             Publish events, update details and follow attendance live.
@@ -138,7 +139,7 @@ export default function ClubDashboard() {
           </div>
           <div>
             <dt className="flex items-center gap-1.5 text-sm text-ink-2">
-              <span className="live-dot" aria-hidden="true" /> Registered
+              <span className="live-dot" aria-hidden="true" /> Registered (upcoming)
             </dt>
             <dd className="nums mt-1 font-serif text-3xl text-ink">{totalUpcomingParticipants}</dd>
           </div>
@@ -210,6 +211,9 @@ export default function ClubDashboard() {
                 key={event.event_id}
                 event={event}
                 now={now}
+                reason={reasons[event.event_id]}
+                showClub={clubs.length > 1}
+                onParticipants={() => setPeople(event)}
                 onDelete={() => {
                   setDeleteError(null);
                   setDeleteTarget(event);
@@ -219,6 +223,8 @@ export default function ClubDashboard() {
           </ul>
         )}
       </section>
+
+      <ParticipantsDialog event={people} onClose={() => setPeople(null)} />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
@@ -232,10 +238,20 @@ export default function ClubDashboard() {
         }}
         onConfirm={onConfirmDelete}
       >
-        <p>
-          “{deleteTarget?.title}” will be removed from the main feed, from students’ My events lists and from Google
-          Calendar. This cannot be undone.
-        </p>
+        <p>“{deleteTarget?.title}” will be removed for everyone. This cannot be undone.</p>
+        {deleteTarget && !hasEnded(deleteTarget, now) && deleteTarget.participant_count > 0 && (
+          <p className="mt-2 font-semibold text-ink">
+            {deleteTarget.participant_count} registered{' '}
+            {deleteTarget.participant_count === 1 ? 'student' : 'students'} will see a cancellation notice.
+          </p>
+        )}
+        {deleteTarget && hasEnded(deleteTarget, now) && deleteTarget.participant_count > 0 && (
+          <p className="mt-2 font-semibold text-ink">
+            It will also disappear from the past events of {deleteTarget.participant_count} registered{' '}
+            {deleteTarget.participant_count === 1 ? 'student' : 'students'}.
+          </p>
+        )}
+        <p className="mt-2 text-sm">Students who saved it to Google Calendar need to remove it there themselves.</p>
         {deleteError && (
           <div className="mt-4">
             <Notice tone="error">{deleteError}</Notice>
@@ -246,15 +262,15 @@ export default function ClubDashboard() {
   );
 }
 
-function DashboardEventRow({ event, now, onDelete }) {
+function DashboardEventRow({ event, now, showClub, reason, onParticipants, onDelete }) {
   const parts = dateParts(event.date);
   const ended = hasEnded(event, now);
-  const live = !ended && isHappeningNow(event, now);
+  const live = !ended && !event.is_cancelled && isHappeningNow(event, now);
 
   return (
     <li className="grid gap-6 py-6 md:grid-cols-[7.5rem_minmax(0,1fr)_14rem_auto] md:items-center md:gap-8">
       {/* When */}
-      <div className="nums text-sm leading-snug text-ink-2">
+      <div className="text-sm leading-snug text-ink-2">
         <p className="text-ink">
           <span className="font-semibold">{parts.weekday}</span> {parts.day} {parts.month}
         </p>
@@ -264,7 +280,7 @@ function DashboardEventRow({ event, now, onDelete }) {
       {/* What */}
       <div className="min-w-0">
         <h2 className="text-xl leading-snug sm:text-[1.35rem]">
-          <Link to={`/events/${event.event_id}`} className="hover:underline decoration-accent decoration-1 underline-offset-4">
+          <Link to={`/events/${event.event_id}`} state={{ from: '/dashboard' }} lang={contentLang(event.title)} className="hover:underline decoration-accent decoration-1 underline-offset-4">
             {event.title}
           </Link>
         </h2>
@@ -276,7 +292,15 @@ function DashboardEventRow({ event, now, onDelete }) {
           <span aria-hidden="true" className="text-ink-3">
             ·
           </span>
-          <span>{event.location}</span>
+          <span lang={contentLang(event.location)}>{event.location}</span>
+          {showClub && (
+            <>
+              <span aria-hidden="true" className="text-ink-3">
+                ·
+              </span>
+              <span lang={contentLang(event.club_name)}>{event.club_name}</span>
+            </>
+          )}
           {live && (
             <>
               <span aria-hidden="true" className="text-ink-3">
@@ -288,6 +312,12 @@ function DashboardEventRow({ event, now, onDelete }) {
             </>
           )}
         </p>
+        {event.is_cancelled && (
+          <p className="mt-2 text-sm">
+            <span className="font-semibold text-danger">Cancelled by SKS.</span>{' '}
+            {reason && <span lang={contentLang(reason)}>{reason}</span>}
+          </p>
+        )}
       </div>
 
       {/* Live participant count */}
@@ -300,8 +330,16 @@ function DashboardEventRow({ event, now, onDelete }) {
 
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
-        <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary btn-sm">
-          Edit
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onParticipants}>
+          Participants
+        </button>
+        {!event.is_cancelled && (
+          <Link to={`/dashboard/events/${event.event_id}/edit`} className="btn btn-secondary btn-sm">
+            Edit
+          </Link>
+        )}
+        <Link to="/dashboard/new" state={{ template: event }} className="btn btn-quiet btn-sm">
+          Duplicate
         </Link>
         <button
           type="button"

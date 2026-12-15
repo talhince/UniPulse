@@ -50,14 +50,59 @@ export const eventApi = {
 
   /** DELETE /events/{event_id} (Organizer JWT) -> 204 */
   remove: (eventId) => request(`/events/${eventId}`, { method: 'DELETE' }),
+
+  /** PUT /events/{event_id}/image (Organizer JWT): raw JPEG/PNG/WEBP */
+  setImage: (eventId, file) => request(`/events/${eventId}/image`, { method: 'PUT', body: file }),
+
+  /** GET /events/{event_id}/participants (club Organizer or Admin) */
+  participants: (eventId, signal) => request(`/events/${eventId}/participants`, { signal }),
+
+  /** DELETE /events/{event_id}/image (Organizer JWT) */
+  removeImage: (eventId) => request(`/events/${eventId}/image`, { method: 'DELETE' }),
 };
 
 export const registrationApi = {
   /** POST /events/{event_id}/attend (Student JWT) -> { registration_id, participant_count } */
   attend: (eventId) => request(`/events/${eventId}/attend`, { method: 'POST' }),
 
-  /** GET /students/me/events (Student JWT) -> { upcoming: [...], past: [...] } */
+  /** DELETE /events/{event_id}/attend (Student JWT) -> { participant_count } */
+  cancel: (eventId) => request(`/events/${eventId}/attend`, { method: 'DELETE' }),
+
+  /** DELETE /students/me/notices/{notice_id} (Student JWT) -> 204 */
+  dismissNotice: (noticeId) => request(`/students/me/notices/${noticeId}`, { method: 'DELETE' }),
+
+  /** GET /students/me/events (Student JWT) -> { upcoming, past, cancelled } */
   myEvents: (signal) => request('/students/me/events', { signal }),
+};
+
+/** Cancellations of the organizer's club events by SKS. */
+export const organizerApi = {
+  privacy: () => request('/organizers/me/privacy'),
+  acceptPrivacy: () => request('/organizers/me/privacy/accept', { method: 'POST' }),
+  myClubs: (signal) => request('/organizers/me/clubs', { signal }),
+  notifications: (signal) => request('/organizers/me/notifications', { signal }),
+  markSeen: (eventId) => request(`/organizers/me/notifications/${eventId}/seen`, { method: 'POST' }),
+};
+
+/** SKS admin only. */
+export const adminApi = {
+  events: (signal) => request('/admin/events', { signal }),
+  cancel: (eventId, reason) => request(`/admin/events/${eventId}/cancel`, { method: 'POST', body: { reason } }),
+  restore: (eventId) => request(`/admin/events/${eventId}/cancel`, { method: 'DELETE' }),
+  clubs: (signal) => request('/admin/clubs', { signal }),
+  createClub: (name) => request('/admin/clubs', { method: 'POST', body: { name } }),
+  renameClub: (clubId, name) => request(`/admin/clubs/${clubId}`, { method: 'PUT', body: { name } }),
+  deleteClub: (clubId) => request(`/admin/clubs/${clubId}`, { method: 'DELETE' }),
+  addToClub: (clubId, userId) =>
+    request(`/admin/clubs/${clubId}/organizers`, { method: 'POST', body: { user_id: userId } }),
+  removeFromClub: (clubId, userId) => request(`/admin/clubs/${clubId}/organizers/${userId}`, { method: 'DELETE' }),
+  organizers: (signal) => request('/admin/organizers', { signal }),
+  createOrganizer: (body) => request('/admin/organizers', { method: 'POST', body }),
+  resetPassword: (userId, password) =>
+    request(`/admin/organizers/${userId}/password`, { method: 'PUT', body: { password } }),
+  deleteOrganizer: (userId) => request(`/admin/organizers/${userId}`, { method: 'DELETE' }),
+  students: (signal) => request('/admin/students', { signal }),
+  deleteStudent: (userId) => request(`/admin/students/${userId}`, { method: 'DELETE' }),
 };
 
 export const calendarApi = {
@@ -68,6 +113,9 @@ export const calendarApi = {
 export const wordleApi = {
   /** POST /wordle/guess (JWT) -> { result, status, attempts } */
   guess: (guess) => request('/wordle/guess', { method: 'POST', body: { guess } }),
+
+  /** GET /wordle/today (JWT) -> { guesses: [{ guess, result }], status, attempts } */
+  today: (signal) => request('/wordle/today', { signal }),
 
   /** GET /wordle/stats (JWT) -> { played, win_rate, streak, top3 } */
   stats: (signal) => request('/wordle/stats', { signal }),

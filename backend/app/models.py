@@ -15,6 +15,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Integer,
+    LargeBinary,
     String,
     Text,
     Time,
@@ -30,6 +31,7 @@ from app.database import Base
 class UserRole(str, enum.Enum):
     STUDENT = "STUDENT"
     ORGANIZER = "ORGANIZER"
+    ADMIN = "ADMIN"  # the university's SKS office
 
 
 class EventCategory(str, enum.Enum):
@@ -96,8 +98,24 @@ class ClubOrganizer(User):
     )
 
     club: Mapped["Club"] = relationship(back_populates="organizers")
+    # `club` is the first one; an organizer can belong to further clubs as well.
+    extra_clubs: Mapped[list["Club"]] = relationship(secondary="organizer_clubs", lazy="selectin")
 
     __mapper_args__ = {"polymorphic_identity": UserRole.ORGANIZER}
+
+    @property
+    def clubs(self) -> list["Club"]:
+        return [self.club, *self.extra_clubs]
+
+    @property
+    def club_ids(self) -> list[int]:
+        return [self.club_id, *(club.club_id for club in self.extra_clubs)]
+
+
+class Admin(User):
+    """SKS staff. Needs no extra columns, so it lives in the users table alone."""
+
+    __mapper_args__ = {"polymorphic_identity": UserRole.ADMIN}
 
 
 # --------------------------------------------------------------------------- clubs & events
@@ -114,6 +132,19 @@ class Club(Base):
     organizers: Mapped[list[ClubOrganizer]] = relationship(back_populates="club")
     events: Mapped[list["Event"]] = relationship(
         back_populates="club", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class OrganizerClub(Base):
+    """Additional club memberships of an organizer."""
+
+    __tablename__ = "organizer_clubs"
+
+    organizer_id: Mapped[int] = mapped_column(
+        ForeignKey("club_organizers.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(
+        ForeignKey("clubs.club_id", ondelete="RESTRICT"), primary_key=True
     )
 
 
@@ -155,9 +186,21 @@ class Event(Base):
     registrations: Mapped[list["Registration"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
+    # Poster metadata is loaded with the event; the bytes themselves are deferred.
+    image: Mapped["EventImage | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
     calendar_entries: Mapped[list["CalendarEntry"]] = relationship(
         back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    cancellation: Mapped["EventCancellation | None"] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.cancellation is not None
 
     @property
     def is_full(self) -> bool:
@@ -166,6 +209,52 @@ class Event(Base):
     @property
     def club_name(self) -> str:
         return self.club.name
+
+    @property
+    def image_url(self) -> str | None:
+        """Path below the API base URL; the version changes whenever the poster is replaced."""
+        if self.image is None:
+            return None
+        return f"/events/{self.event_id}/image?v={int(self.image.updated_at.timestamp() * 1000)}"
+
+
+class EventImage(Base):
+    """Event poster. Kept in the database so deployment needs no extra file volume."""
+
+    __tablename__ = "event_images"
+
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"), primary_key=True
+    )
+    content_type: Mapped[str] = mapped_column(String(20))
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EventCancellation(Base):
+    """An event SKS has cancelled. The event stays, so everyone can see what happened."""
+
+    __tablename__ = "event_cancellations"
+
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"), primary_key=True
+    )
+    reason: Mapped[str] = mapped_column(String(500))
+    cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="SET NULL"))
+    cancelled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CancellationRead(Base):
+    """An organizer has acknowledged a cancellation notice."""
+
+    __tablename__ = "cancellation_reads"
+
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("event_cancellations.event_id", ondelete="CASCADE"), primary_key=True
+    )
+    organizer_id: Mapped[int] = mapped_column(
+        ForeignKey("club_organizers.user_id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class Registration(Base):
@@ -208,6 +297,23 @@ class CalendarEntry(Base):
 
     student: Mapped[Student] = relationship(back_populates="calendar_entries")
     event: Mapped[Event] = relationship(back_populates="calendar_entries")
+
+
+class CancellationNotice(Base):
+    """Tells a registered student that an organizer deleted the event.
+
+    Title and date are copied because the event row (and its registrations) are gone.
+    """
+
+    __tablename__ = "cancellation_notices"
+
+    notice_id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.user_id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # --------------------------------------------------------------------------- wordle

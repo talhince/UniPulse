@@ -2,27 +2,65 @@
   "baseUrl": "http://localhost:8000/api",
   "auth": {
     "register": "POST /auth/register -> { full_name, email, password, kvkk_accepted }",
-    "login": "POST /auth/login -> { email, password } => { access_token, role, user }"
+    "login": "POST /auth/login -> { email, password } => { access_token, role, user (user.is_student: may attend events) }"
   },
   "clubs": {
     "list": "GET /clubs -> [{ club_id, name }]"
   },
   "events": {
-    "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_id, club_name }]",
+    "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_id, club_name, image_url, is_cancelled }] (image_url: null or a path below baseUrl)",
     "detail": "GET /events/{event_id} -> same object as a list item",
     "create": "POST /events (Organizer JWT) -> { title, description, category, date, start_time, end_time, location, capacity }",
     "edit": "PUT /events/{event_id} (Organizer JWT)",
     "delete": "DELETE /events/{event_id} (Organizer JWT)",
+    "image": "GET /events/{event_id}/image -> poster bytes | 404 IMAGE_NOT_FOUND",
+    "setImage": "PUT /events/{event_id}/image (Organizer JWT) -> raw JPEG/PNG/WEBP body, max 2 MB => event | 400 INVALID_IMAGE | 413 IMAGE_TOO_LARGE",
+    "removeImage": "DELETE /events/{event_id}/image (Organizer JWT) => event",
     "attend": "POST /events/{event_id}/attend (Student JWT) => 201 { registration_id, participant_count } | 400 EVENT_FULL, EVENT_ENDED | 409 ALREADY_REGISTERED",
-    "myEvents": "GET /students/me/events (Student JWT) -> { upcoming: [event], past: [event] } (upcoming: soonest first, past: most recent first)"
+    "cancel": "DELETE /events/{event_id}/attend (Student JWT) => 200 { participant_count } | 404 NOT_REGISTERED | 400 EVENT_ENDED",
+    "myEvents": "GET /students/me/events (Student JWT) -> { upcoming: [event], past: [event], cancelled: [{ notice_id, title, date }] } (upcoming: soonest first, past: most recent first)",
+    "dismissNotice": "DELETE /students/me/notices/{notice_id} (Student JWT) => 204 | 404 NOTICE_NOT_FOUND"
+  },
+  "participants": {
+    "list": "GET /events/{event_id}/participants (Organizer of the club, or Admin) -> [{ user_id, full_name, email, registered_at }]"
+  },
+  "organizerPrivacy": {
+    "status": "GET /organizers/me/privacy (Organizer JWT) -> { required } (true for an organizer who is also a student and has not accepted the KVKK notice)",
+    "accept": "POST /organizers/me/privacy/accept => 204; until then attend and calendar answer 403 KVKK_REQUIRED"
+  },
+  "organizerClubs": {
+    "list": "GET /organizers/me/clubs (Organizer JWT) -> [{ club_id, name }]; POST /events accepts club_id to choose one (default: the first)"
+  },
+  "organizerNotifications": {
+    "list": "GET /organizers/me/notifications (Organizer JWT) -> [{ event_id, title, date, reason, cancelled_at, seen }]",
+    "seen": "POST /organizers/me/notifications/{event_id}/seen (Organizer JWT) => 204"
+  },
+  "admin": {
+    "note": "role ADMIN (SKS). Accounts are only created with backend/create_admin.py. An admin may also use event edit, delete, image and participants routes on any club.",
+    "events": "GET /admin/events -> [event + { cancellation_reason, cancelled_at }]",
+    "cancel": "POST /admin/events/{event_id}/cancel -> { reason (5-500) } => event | 409 ALREADY_CANCELLED | 400 EVENT_ENDED",
+    "restore": "DELETE /admin/events/{event_id}/cancel => event",
+    "clubs": "GET /admin/clubs -> [{ club_id, name, organizer_count, event_count }]",
+    "createClub": "POST /admin/clubs -> { name } => 201 | 409 CLUB_EXISTS",
+    "renameClub": "PUT /admin/clubs/{club_id} -> { name } | 409 CLUB_EXISTS",
+    "deleteClub": "DELETE /admin/clubs/{club_id} => 204 | 409 CLUB_IN_USE (only a club with no organizers and no events)",
+    "addToClub": "POST /admin/clubs/{club_id}/organizers -> { user_id } => 204 | 409 ALREADY_IN_CLUB",
+    "removeFromClub": "DELETE /admin/clubs/{club_id}/organizers/{user_id} => 204 | 409 LAST_CLUB (an organizer belongs to at least one club)",
+    "organizers": "GET /admin/organizers -> [{ user_id, full_name, email, clubs: [{ club_id, name }] }]",
+    "createOrganizer": "POST /admin/organizers -> { full_name, email, password, club_name, is_student? } => 201 (is_student: may also attend events; set only here) | 409 EMAIL_TAKEN",
+    "resetPassword": "PUT /admin/organizers/{user_id}/password -> { password } => 204",
+    "deleteOrganizer": "DELETE /admin/organizers/{user_id} => 204",
+    "students": "GET /admin/students -> [{ user_id, full_name, email, registration_count }]",
+    "deleteStudent": "DELETE /admin/students/{user_id} => 204"
   },
   "calendar": {
     "add": "POST /events/{event_id}/calendar (Student JWT) => 201 { entry_id, google_event_id } | 200 same body if already added"
   },
   "wordle": {
-    "guess": "POST /wordle/guess (JWT) -> { guess } => { result, status, attempts } | 400 INVALID_GUESS, GAME_OVER",
+    "guess": "POST /wordle/guess (JWT) -> { guess } => { result, status, attempts } | 400 INVALID_GUESS, NOT_IN_WORD_LIST, GAME_OVER",
+    "today": "GET /wordle/today (JWT) -> { guesses: [{ guess, result }], status, attempts }",
     "stats": "GET /wordle/stats (JWT) -> { played, win_rate, streak, top3 }",
-    "rules": "Turkish alphabet, 5 letters, 6 attempts per day",
+    "rules": "English words, 5 letters, 6 attempts per day; a guess must be in the dictionary",
     "fields": {
       "result": "array of 5, one per letter: CORRECT | PRESENT | ABSENT",
       "status": "IN_PROGRESS | WON | LOST",
@@ -36,10 +74,26 @@
   "errors": {
     "body": "{ detail: { code, message } }",
     "codes": {
+      "KVKK_REQUIRED": "403 - accept the privacy notice before attending",
+      "ALREADY_IN_CLUB": "409 - the organizer is already in that club",
+      "LAST_CLUB": "409 - an organizer must stay in at least one club",
+      "CLUB_EXISTS": "409 - a club with that name already exists",
+      "CLUB_IN_USE": "409 - the club still has organizers or events",
+      "CLUB_NOT_FOUND": "404 - no such club",
+      "ADMIN_ONLY": "403 - needs an admin account",
+      "EVENT_CANCELLED": "400 - SKS cancelled the event",
+      "ALREADY_CANCELLED": "409 - the event is already cancelled",
+      "USER_NOT_FOUND": "404 - no such account",
+      "IMAGE_NOT_FOUND": "404 - the event has no poster",
+      "INVALID_IMAGE": "400 - not a JPEG, PNG or WEBP file",
+      "IMAGE_TOO_LARGE": "413 - poster larger than 2 MB",
       "EVENT_FULL": "400 - event capacity is reached",
       "EVENT_ENDED": "400 - event is already over",
+      "NOT_REGISTERED": "404 - student has no registration to cancel",
+      "NOTICE_NOT_FOUND": "404 - no such cancellation notice",
       "ALREADY_REGISTERED": "409 - student is already registered for the event",
       "INVALID_GUESS": "400 - guess is not 5 letters; no attempt is used",
+      "NOT_IN_WORD_LIST": "400 - guess is not an English word; no attempt is used",
       "GAME_OVER": "400 - today's game is already finished",
       "STUDENT_ONLY": "403 - endpoint requires a STUDENT token",
       "EVENT_NOT_FOUND": "404 - no such event",
