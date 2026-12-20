@@ -6,7 +6,7 @@ import { ParticleBackground } from './ParticleBackground.jsx';
 import { OrganizerNotices } from './OrganizerNotices.jsx';
 import { OrganizerPrivacy } from './OrganizerPrivacy.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
-import { IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
+import { BrandMark, IconClose, IconMenu, IconMoon, IconSun } from './Icons.jsx';
 
 /** Navigation depends on the session state (D3 User Session state machine). */
 function useNavItems() {
@@ -104,8 +104,9 @@ function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-rule bg-paper/95 backdrop-blur-[2px]">
       <div className="shell flex h-16 items-center gap-6">
-        <Link to="/" className="flex min-h-11 items-center gap-2" aria-label={t('nav.homeAria')}>
-          <span className="font-serif text-[1.6rem] italic leading-none tracking-tight text-ink">UniPulse</span>
+        <Link to="/" className="flex min-h-11 items-center gap-2.5 text-ink sm:-ml-2.5" aria-label={t('nav.homeAria')}>
+          <BrandMark size={28} className="shrink-0" />
+          <span className="font-serif text-[1.8rem] italic leading-none tracking-tight text-ink">UniPulse</span>
         </Link>
 
         <nav aria-label={t('nav.mainLabel')} className="hidden flex-1 items-center gap-7 md:flex">

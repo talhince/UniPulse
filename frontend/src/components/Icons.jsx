@@ -112,3 +112,28 @@ export const IconInfo = (p) => (
     <path d="M12 11v5.5M12 7.8v.2" />
   </svg>
 );
+
+/** UniPulse brand emblem: concentric pulse ripples with a warm clay core. */
+export const BrandMark = ({ size = 24, className = '' }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 32 32"
+    fill="none"
+    aria-hidden="true"
+    focusable="false"
+    className={className}
+  >
+    <circle
+      cx="16"
+      cy="16"
+      r="10.5"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeDasharray="48 18"
+      strokeLinecap="round"
+    />
+    <circle cx="16" cy="16" r="6.3" stroke="currentColor" strokeWidth="2" opacity="0.68" />
+    <circle cx="16" cy="16" r="2.8" fill="var(--accent)" />
+  </svg>
+);
