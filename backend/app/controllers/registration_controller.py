@@ -2,8 +2,9 @@
 
 from fastapi import APIRouter, Response
 
+from app.controllers.club_controller import student_club_engagement
 from app.dependencies import ConsentingStudent, CurrentStudent, DbSession
-from app.schemas import AttendResponse, CalendarEntryOut, CancelResponse, MyEventsResponse
+from app.schemas import AttendResponse, CalendarEntryOut, CancelResponse, MyClubsEngagementOut, MyEventsResponse
 from app.services.google_calendar_service import GoogleCalendarService
 from app.services.registration_service import RegistrationService
 
@@ -56,3 +57,12 @@ def add_to_calendar(event_id: int, student: ConsentingStudent, db: DbSession, re
 )
 def my_events(student: CurrentStudent, db: DbSession):
     return RegistrationService(db).my_events(student)
+
+
+@router.get(
+    "/students/me/clubs",
+    response_model=MyClubsEngagementOut,
+    summary="Takip edilen kulüpler ve verilen oylar (Student)",
+)
+def my_clubs_engagement(student: CurrentStudent, db: DbSession):
+    return student_club_engagement(db, student.user_id)
