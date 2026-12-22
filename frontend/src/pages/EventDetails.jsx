@@ -4,6 +4,7 @@ import { calendarApi, eventApi, registrationApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { CapacityMeter } from '../components/CapacityMeter.jsx';
+import { ClubRatingBadge, ClubRatingControl } from '../components/ClubRating.jsx';
 import { ConfirmDialog } from '../components/Dialog.jsx';
 import { Notice } from '../components/Notice.jsx';
 import { ParticipantsDialog } from '../components/ParticipantsDialog.jsx';
@@ -11,6 +12,7 @@ import { Poster } from '../components/Poster.jsx';
 import { ErrorState, Spinner } from '../components/StateViews.jsx';
 import {
   IconArrowLeft,
+  IconBookmark,
   IconCalendar,
   IconCheck,
   IconClock,
@@ -25,6 +27,8 @@ import { contentLang } from '../lib/lang.js';
 import { posterSrc } from '../lib/poster.js';
 import { readJSON, writeJSON } from '../lib/storage.js';
 import { campusNow, findConflicts, formatLongDate, hasEnded, isHappeningNow, timeRange } from '../lib/time.js';
+import { countAttendedByClub, useClubRatings } from '../hooks/useClubRatings.js';
+import { useFollowedClubs } from '../hooks/useFollowedClubs.js';
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 import { useMyClubs } from '../hooks/useMyClubs.js';
@@ -58,6 +62,8 @@ function Details({ id }) {
   const location = useLocation();
   const { isLoggedIn, isStudent, isOrganizer, isAdmin, user } = useAuth();
   const { lang, t } = useLanguage();
+  const { isFollowing, toggleFollow } = useFollowedClubs();
+  const { getSummary, setRating } = useClubRatings();
   const [showPeople, setShowPeople] = useState(false);
   const myClubs = useMyClubs();
 
@@ -68,6 +74,7 @@ function Details({ id }) {
   // null = still checking, false = not attending, true = attending, 'unknown' = the check failed.
   const [attending, setAttending] = useState(null);
   const [myUpcoming, setMyUpcoming] = useState([]);
+  const [attendedByClub, setAttendedByClub] = useState(() => new Map());
   const [attendBusy, setAttendBusy] = useState(false);
   const [attendResult, setAttendResult] = useState(null); // { tone, text }
   const [confirmConflict, setConfirmConflict] = useState(false);
@@ -112,14 +119,16 @@ function Details({ id }) {
     if (!isStudent) {
       setAttending(null);
       setMyUpcoming([]);
+      setAttendedByClub(new Map());
       return undefined;
     }
     const controller = new AbortController();
     registrationApi
       .myEvents(controller.signal)
-      .then(({ upcoming, past }) => {
-        setMyUpcoming(upcoming);
-        setAttending([...upcoming, ...past].some((e) => e.event_id === id));
+      .then((res) => {
+        setMyUpcoming(res.upcoming);
+        setAttendedByClub(countAttendedByClub(res));
+        setAttending([...res.upcoming, ...res.past].some((e) => e.event_id === id));
       })
       .catch((err) => {
         if (err.name !== 'AbortError') setAttending('unknown');
@@ -142,7 +151,16 @@ function Details({ id }) {
     setAttendResult(null);
     try {
       const { participant_count } = await registrationApi.attend(id);
-      setEvent((e) => ({ ...e, participant_count, is_full: participant_count >= e.capacity }));
+      setEvent((e) => {
+        if (e) {
+          setAttendedByClub((prev) => {
+            const next = new Map(prev);
+            next.set(e.club_id, (next.get(e.club_id) ?? 0) + 1);
+            return next;
+          });
+        }
+        return { ...e, participant_count, is_full: participant_count >= e.capacity };
+      });
       setAttending(true);
       setAttendResult({ tone: 'success', text: t('details.registeredSuccess') });
     } catch (err) {
@@ -184,7 +202,16 @@ function Details({ id }) {
     setCancelBusy(true);
     try {
       const { participant_count } = await registrationApi.cancel(id);
-      setEvent((e) => ({ ...e, participant_count, is_full: participant_count >= e.capacity }));
+      setEvent((e) => {
+        if (e) {
+          setAttendedByClub((prev) => {
+            const next = new Map(prev);
+            next.set(e.club_id, Math.max(0, (next.get(e.club_id) ?? 0) - 1));
+            return next;
+          });
+        }
+        return { ...e, participant_count, is_full: participant_count >= e.capacity };
+      });
       setAttending(false);
       setAttendResult({ tone: 'info', text: t('details.spotReleased') });
     } catch (err) {
@@ -263,6 +290,9 @@ function Details({ id }) {
     onAttend,
   };
 
+  const clubRating = getSummary(event.club_id);
+  const clubAttendedCount = attendedByClub.get(event.club_id) ?? 0;
+
   return (
     <article className="shell py-6 pb-28 sm:py-12 lg:pb-12">
       <BackLink />
@@ -293,6 +323,29 @@ function Details({ id }) {
             <Link to={`/?club=${event.club_id}`} className="link inline-block py-1">
               {event.club_name}
             </Link>
+            <ClubRatingBadge average={clubRating.average} count={clubRating.count} />
+            {isStudent && (
+              <button
+                type="button"
+                aria-pressed={isFollowing(event.club_id)}
+                onClick={() => toggleFollow(event.club_id)}
+                className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+                  isFollowing(event.club_id)
+                    ? 'border-moss/50 bg-moss-soft text-moss hover:border-moss'
+                    : 'border-rule-strong bg-transparent text-ink hover:bg-paper-2'
+                }`}
+              >
+                {isFollowing(event.club_id) ? (
+                  <>
+                    <IconCheck width={14} height={14} /> {t('clubs.following')}
+                  </>
+                ) : (
+                  <>
+                    <IconBookmark width={14} height={14} /> {t('clubs.follow')}
+                  </>
+                )}
+              </button>
+            )}
           </p>
 
           <h1 className="mt-3 text-[2.1rem] leading-[1.05] sm:text-[3.4rem]">{event.title}</h1>
@@ -442,6 +495,19 @@ function Details({ id }) {
                 {!ended && attending !== true && (
                   <p className="text-sm text-ink-2">{t('details.calendarDisclaimer')}</p>
                 )}
+              </div>
+            )}
+
+            {isStudent && (
+              <div className="mt-6 border-t border-rule pt-5">
+                <ClubRatingControl
+                  clubName={event.club_name}
+                  attendedCount={clubAttendedCount}
+                  myScore={clubRating.myScore}
+                  average={clubRating.average}
+                  count={clubRating.count}
+                  onRate={(score) => setRating(event.club_id, score, clubAttendedCount)}
+                />
               </div>
             )}
           </div>
