@@ -22,6 +22,24 @@ export const authApi = {
 export const clubApi = {
   /** GET /clubs -> [{ club_id, name }] */
   list: (signal) => request('/clubs', { auth: false, signal }),
+
+  /** GET /clubs/ratings -> [{ club_id, average, count }] */
+  ratings: (signal) => request('/clubs/ratings', { auth: false, signal }),
+
+  /** POST /clubs/{club_id}/follow (Student JWT) -> 204 */
+  follow: (clubId) => request(`/clubs/${clubId}/follow`, { method: 'POST' }),
+
+  /** DELETE /clubs/{club_id}/follow (Student JWT) -> 204 */
+  unfollow: (clubId) => request(`/clubs/${clubId}/follow`, { method: 'DELETE' }),
+
+  /** PUT /clubs/{club_id}/rating (Student JWT) -> { club_id, average, count, my_score } */
+  rate: (clubId, score) => request(`/clubs/${clubId}/rating`, { method: 'PUT', body: { score } }),
+
+  /** DELETE /clubs/{club_id}/rating (Student JWT) -> { club_id, average, count, my_score: null } */
+  unrate: (clubId) => request(`/clubs/${clubId}/rating`, { method: 'DELETE' }),
+
+  /** GET /students/me/clubs (Student JWT) -> { followed_club_ids, ratings } */
+  myEngagement: (signal) => request('/students/me/clubs', { signal }),
 };
 
 export const eventApi = {
