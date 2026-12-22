@@ -151,16 +151,14 @@ function Details({ id }) {
     setAttendResult(null);
     try {
       const { participant_count } = await registrationApi.attend(id);
-      setEvent((e) => {
-        if (e) {
-          setAttendedByClub((prev) => {
-            const next = new Map(prev);
-            next.set(e.club_id, (next.get(e.club_id) ?? 0) + 1);
-            return next;
-          });
-        }
-        return { ...e, participant_count, is_full: participant_count >= e.capacity };
-      });
+      setEvent((e) => ({ ...e, participant_count, is_full: participant_count >= e.capacity }));
+      if (event) {
+        setAttendedByClub((prev) => {
+          const next = new Map(prev);
+          next.set(event.club_id, (next.get(event.club_id) ?? 0) + 1);
+          return next;
+        });
+      }
       setAttending(true);
       setAttendResult({ tone: 'success', text: t('details.registeredSuccess') });
     } catch (err) {
@@ -202,16 +200,14 @@ function Details({ id }) {
     setCancelBusy(true);
     try {
       const { participant_count } = await registrationApi.cancel(id);
-      setEvent((e) => {
-        if (e) {
-          setAttendedByClub((prev) => {
-            const next = new Map(prev);
-            next.set(e.club_id, Math.max(0, (next.get(e.club_id) ?? 0) - 1));
-            return next;
-          });
-        }
-        return { ...e, participant_count, is_full: participant_count >= e.capacity };
-      });
+      setEvent((e) => ({ ...e, participant_count, is_full: participant_count >= e.capacity }));
+      if (event) {
+        setAttendedByClub((prev) => {
+          const next = new Map(prev);
+          next.set(event.club_id, Math.max(0, (next.get(event.club_id) ?? 0) - 1));
+          return next;
+        });
+      }
       setAttending(false);
       setAttendResult({ tone: 'info', text: t('details.spotReleased') });
     } catch (err) {

@@ -8,7 +8,10 @@ export function useMyClubs() {
   const [clubs, setClubs] = useState(null);
 
   useEffect(() => {
-    if (!isOrganizer) return undefined;
+    if (!isOrganizer) {
+      setClubs(null);
+      return undefined;
+    }
     const controller = new AbortController();
     organizerApi
       .myClubs(controller.signal)

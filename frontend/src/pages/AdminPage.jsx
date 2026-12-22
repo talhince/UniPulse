@@ -498,7 +498,10 @@ function AdminClubs() {
         tone="primary"
         busy={action.busy}
         onCancel={close}
-        onConfirm={() => chosen && action.run(() => adminApi.addToClub(addingTo.club_id, Number(chosen)), close)}
+        onConfirm={() => {
+          if (!chosen) return;
+          action.run(() => adminApi.addToClub(addingTo.club_id, Number(chosen)), close);
+        }}
       >
         {addingTo && (organizers.items ?? []).every((o) => inClub(o, addingTo.club_id)) ? (
           <p>{t('admin.allInClub')}</p>
@@ -527,7 +530,10 @@ function AdminClubs() {
         tone="primary"
         busy={action.busy}
         onCancel={close}
-        onConfirm={() => action.run(() => adminApi.renameClub(renaming.club_id, newName.trim()), close)}
+        onConfirm={() => {
+          if (!newName.trim()) return;
+          action.run(() => adminApi.renameClub(renaming.club_id, newName.trim()), close);
+        }}
       >
         <Field label={t('admin.newName')}>
           <input className="input" value={newName} maxLength={120} onChange={(e) => setNewName(e.target.value)} />
