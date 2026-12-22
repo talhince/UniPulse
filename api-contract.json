@@ -5,7 +5,13 @@
     "login": "POST /auth/login -> { email, password } => { access_token, role, user (user.is_student: may attend events) }"
   },
   "clubs": {
-    "list": "GET /clubs -> [{ club_id, name }]"
+    "list": "GET /clubs -> [{ club_id, name }]",
+    "ratings": "GET /clubs/ratings -> [{ club_id, average, count }]",
+    "follow": "POST /clubs/{club_id}/follow (Student JWT) => 204",
+    "unfollow": "DELETE /clubs/{club_id}/follow (Student JWT) => 204",
+    "rate": "PUT /clubs/{club_id}/rating (Student JWT, >=5 non-cancelled events in club) -> { score: 1..5 } => { club_id, average, count, my_score } | 403 RATING_REQUIRES_ATTENDANCE",
+    "unrate": "DELETE /clubs/{club_id}/rating (Student JWT) => { club_id, average, count, my_score: null }",
+    "myClubs": "GET /students/me/clubs (Student JWT) -> { followed_club_ids: [int], ratings: [{ club_id, score }] }"
   },
   "events": {
     "list": "GET /events?date=&category=&club_id= -> [{ event_id, title, description, category, date, start_time, end_time, location, capacity, participant_count, is_full, club_id, club_name, image_url, is_cancelled }] (image_url: null or a path below baseUrl)",
@@ -75,6 +81,7 @@
     "body": "{ detail: { code, message } }",
     "codes": {
       "KVKK_REQUIRED": "403 - accept the privacy notice before attending",
+      "RATING_REQUIRES_ATTENDANCE": "403 - student must attend at least 5 events in the club to rate it",
       "ALREADY_IN_CLUB": "409 - the organizer is already in that club",
       "LAST_CLUB": "409 - an organizer must stay in at least one club",
       "CLUB_EXISTS": "409 - a club with that name already exists",

@@ -169,6 +169,30 @@ class ClubOut(BaseModel):
     name: str
 
 
+class ClubRatingWrite(BaseModel):
+    score: int = Field(ge=1, le=5)
+
+
+class ClubRatingSummaryOut(BaseModel):
+    club_id: int
+    average: float | None
+    count: int
+
+
+class ClubRatingResponse(ClubRatingSummaryOut):
+    my_score: int | None = None
+
+
+class MyClubRatingOut(BaseModel):
+    club_id: int
+    score: int
+
+
+class MyClubsEngagementOut(BaseModel):
+    followed_club_ids: list[int]
+    ratings: list[MyClubRatingOut]
+
+
 # --------------------------------------------------------------------------- registrations & calendar
 
 

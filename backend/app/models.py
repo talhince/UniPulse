@@ -148,6 +148,40 @@ class OrganizerClub(Base):
     )
 
 
+class ClubFollow(Base):
+    """A student following a club to filter its events on the main feed."""
+
+    __tablename__ = "club_follows"
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(
+        ForeignKey("clubs.club_id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClubRating(Base):
+    """A student's 1–5 star rating for a club (requires >= 5 attended events in that club)."""
+
+    __tablename__ = "club_ratings"
+    __table_args__ = (
+        CheckConstraint("score >= 1 AND score <= 5", name="ck_club_rating_score_range"),
+    )
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("students.user_id", ondelete="CASCADE"), primary_key=True
+    )
+    club_id: Mapped[int] = mapped_column(
+        ForeignKey("clubs.club_id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    score: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class Event(Base):
     __tablename__ = "events"
     __table_args__ = (
