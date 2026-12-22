@@ -4,10 +4,14 @@ import { clubApi, eventApi, registrationApi } from '../api/services.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLanguage } from '../context/LanguageContext.jsx';
 import { EventCard } from '../components/EventCard.jsx';
+import { FollowedClubsDialog } from '../components/FollowedClubsDialog.jsx';
+import { IconBookmark } from '../components/Icons.jsx';
 import { EmptyState, ErrorState, CardSkeleton } from '../components/StateViews.jsx';
 import { CATEGORIES, categoryLabel, isCategory } from '../lib/categories.js';
 import { EventFilter, upcomingOnly } from '../lib/eventFilter.js';
 import { addDays, campusNow, formatLongDate } from '../lib/time.js';
+import { countAttendedByClub } from '../hooks/useClubRatings.js';
+import { useFollowedClubs } from '../hooks/useFollowedClubs.js';
 import { usePolling } from '../hooks/usePolling.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 
@@ -23,12 +27,15 @@ export default function EventFeed() {
   const { isLoggedIn, isStudent } = useAuth();
   const { lang, t } = useLanguage();
   const [params, setParams] = useSearchParams();
+  const { followedSet, count: followedCount, isFollowing, toggleFollow } = useFollowedClubs();
 
   const [events, setEvents] = useState(null);
   const [clubs, setClubs] = useState([]);
   const [error, setError] = useState(null);
   const [goingIds, setGoingIds] = useState(() => new Set());
+  const [attendedByClub, setAttendedByClub] = useState(() => new Map());
   const [showFilters, setShowFilters] = useState(false); // small screens only
+  const [showMyClubs, setShowMyClubs] = useState(false);
   const chips = useRef(null);
   const [now, setNow] = useState(() => campusNow());
 
@@ -38,12 +45,13 @@ export default function EventFeed() {
   const clubId = Number(params.get('club')) || null;
   const query = params.get('q') || '';
   const thisWeek = params.get('week') === '1';
+  const onlyFollowed = isStudent && params.get('following') === '1';
   const until = thisWeek ? addDays(now.date, 6) : null;
   const filter = useMemo(
-    () => new EventFilter({ date, category, clubId, query, until }),
-    [date, category, clubId, query, until],
+    () => new EventFilter({ date, category, clubId, clubIds: onlyFollowed ? followedSet : null, query, until }),
+    [date, category, clubId, onlyFollowed, followedSet, query, until],
   );
-  const hiddenFilters = [date, clubId, thisWeek].filter(Boolean).length;
+  const hiddenFilters = [date, clubId, thisWeek, onlyFollowed].filter(Boolean).length;
 
   const setParam = (key, value) => {
     const next = new URLSearchParams(params);
@@ -51,6 +59,8 @@ export default function EventFeed() {
     else next.delete(key);
     if (key === 'date' && value) next.delete('week');
     if (key === 'week' && value) next.delete('date');
+    if (key === 'club' && value) next.delete('following');
+    if (key === 'following' && value) next.delete('club');
     setParams(next, { replace: true });
   };
 
@@ -76,16 +86,20 @@ export default function EventFeed() {
     return () => controller.abort();
   }, [load]);
 
-  // Which of these has the student already joined? A failure only hides the badge.
+  // Which of these has the student already joined? Also tracks attendance counts per club for ratings.
   useEffect(() => {
     if (!isStudent) {
       setGoingIds(new Set());
+      setAttendedByClub(new Map());
       return undefined;
     }
     const controller = new AbortController();
     registrationApi
       .myEvents(controller.signal)
-      .then(({ upcoming }) => setGoingIds(new Set(upcoming.map((e) => e.event_id))))
+      .then((res) => {
+        setGoingIds(new Set(res.upcoming.map((e) => e.event_id)));
+        setAttendedByClub(countAttendedByClub(res));
+      })
       .catch(() => {});
     return () => controller.abort();
   }, [isStudent]);
@@ -122,7 +136,7 @@ export default function EventFeed() {
 
       {/* Filters */}
       <section aria-label={t('feed.filterAria')} className="mt-4 border-y border-rule py-3 sm:mt-12 sm:py-5">
-        <div className="mb-3 flex gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1 sm:max-w-md">
             <label htmlFor="filter-search" className="sr-only">
               {t('feed.searchLabel')}
@@ -136,6 +150,19 @@ export default function EventFeed() {
               onChange={(e) => setParam('q', e.target.value)}
             />
           </div>
+          {isStudent && (
+            <button
+              type="button"
+              className="btn btn-secondary sm:ml-auto"
+              onClick={() => setShowMyClubs(true)}
+            >
+              <IconBookmark width={16} height={16} filled={followedCount > 0} className={followedCount > 0 ? 'text-accent' : 'text-ink-2'} />
+              <span>
+                {t('feed.myClubsBtn')}
+                {followedCount > 0 && <span className="nums ml-1 text-ink-2">({followedCount})</span>}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-secondary sm:hidden"
@@ -171,9 +198,9 @@ export default function EventFeed() {
 
         <div
           id="more-filters"
-          className={`${showFilters ? 'grid' : 'hidden'} mt-3 gap-3 sm:grid sm:grid-cols-[minmax(0,12rem)_minmax(0,16rem)_auto_auto] sm:items-end`}
+          className={`${showFilters ? 'grid' : 'hidden'} mt-3 gap-3 sm:flex sm:flex-wrap sm:items-end`}
         >
-          <div>
+          <div className="sm:w-48">
             <label htmlFor="filter-date" className="label">
               {t('feed.date')}
             </label>
@@ -186,7 +213,7 @@ export default function EventFeed() {
               onChange={(e) => setParam('date', e.target.value)}
             />
           </div>
-          <div>
+          <div className="sm:w-64">
             <label htmlFor="filter-club" className="label">
               {t('feed.club')}
             </label>
@@ -204,14 +231,33 @@ export default function EventFeed() {
               ))}
             </select>
           </div>
-          <button type="button" className="chip justify-self-start sm:!min-h-11" aria-pressed={thisWeek} onClick={() => setParam('week', thisWeek ? null : '1')}>
-            {t('feed.thisWeek')}
-          </button>
-          {filter.isActive && (
-            <button type="button" className="btn btn-quiet justify-self-start" onClick={() => setParams({}, { replace: true })}>
-              {t('feed.clearFilters')}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="chip sm:!min-h-11"
+              aria-pressed={thisWeek}
+              onClick={() => setParam('week', thisWeek ? null : '1')}
+            >
+              {t('feed.thisWeek')}
             </button>
-          )}
+            {isStudent && (
+              <button
+                type="button"
+                className="chip sm:!min-h-11"
+                aria-pressed={onlyFollowed}
+                onClick={() => setParam('following', onlyFollowed ? null : '1')}
+              >
+                <IconBookmark width={15} height={15} filled={onlyFollowed} />
+                {t('feed.followedFilter')}
+                {followedCount > 0 && <span className="nums opacity-80">({followedCount})</span>}
+              </button>
+            )}
+            {filter.isActive && (
+              <button type="button" className="btn btn-quiet" onClick={() => setParams({}, { replace: true })}>
+                {t('feed.clearFilters')}
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
@@ -227,7 +273,18 @@ export default function EventFeed() {
           </div>
         ) : visible.length === 0 ? (
           <div className="mt-8">
-            {filter.isActive ? (
+            {onlyFollowed && followedCount === 0 ? (
+              <EmptyState
+                title={t('feed.noFollowedTitle')}
+                action={
+                  <button type="button" className="btn btn-primary" onClick={() => setShowMyClubs(true)}>
+                    {t('feed.manageClubs')}
+                  </button>
+                }
+              >
+                {t('feed.noFollowedBody')}
+              </EmptyState>
+            ) : filter.isActive ? (
               <EmptyState
                 title={t('feed.noMatchTitle')}
                 action={
@@ -258,6 +315,20 @@ export default function EventFeed() {
           </>
         )}
       </section>
+
+      {isStudent && (
+        <FollowedClubsDialog
+          open={showMyClubs}
+          onClose={() => setShowMyClubs(false)}
+          clubs={clubs}
+          upcomingEvents={upcoming}
+          attendedByClub={attendedByClub}
+          isFollowing={isFollowing}
+          toggleFollow={toggleFollow}
+          onSelectClub={(id) => setParam('club', String(id))}
+          onShowFollowedFeed={() => setParam('following', '1')}
+        />
+      )}
     </div>
   );
 }
