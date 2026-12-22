@@ -8,19 +8,20 @@ import { hasEnded, campusNow } from './time.js';
 
 export class EventFilter {
   /**
-   * @param {{ date?: string|null, category?: string|null, clubId?: number|null }} [criteria]
+   * @param {{ date?: string|null, category?: string|null, clubId?: number|null, clubIds?: Set<number>|null }} [criteria]
    */
-  constructor({ date = null, category = null, clubId = null, query = '', until = null } = {}) {
+  constructor({ date = null, category = null, clubId = null, clubIds = null, query = '', until = null } = {}) {
     this.query = query.trim().toLocaleLowerCase('tr-TR');
     this.until = until; // last date included, for "This week"
 
     this.date = date || null; // 'YYYY-MM-DD'
     this.category = category || null; // one of CATEGORIES
     this.clubId = clubId ? Number(clubId) : null;
+    this.clubIds = clubIds instanceof Set ? clubIds : null; // for "Followed clubs"
   }
 
   get isActive() {
-    return Boolean(this.date || this.category || this.clubId || this.query || this.until);
+    return Boolean(this.date || this.category || this.clubId || this.clubIds !== null || this.query || this.until);
   }
 
   /** @param {Array<object>} events */
@@ -30,6 +31,7 @@ export class EventFilter {
         (!this.date || event.date === this.date) &&
         (!this.category || event.category === this.category) &&
         (!this.clubId || event.club_id === this.clubId) &&
+        (this.clubIds === null || this.clubIds.has(event.club_id)) &&
         (!this.until || event.date <= this.until) &&
         (!this.query ||
           [event.title, event.description, event.club_name, event.location].some((text) =>
