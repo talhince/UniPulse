@@ -25,6 +25,11 @@ const STATE_KEYS = {
   PRESENT: 'wordle.statePresent',
   ABSENT: 'wordle.stateAbsent',
 };
+const STATE_SWATCH = {
+  CORRECT: 'bg-[var(--tile-correct)]',
+  PRESENT: 'bg-[var(--tile-present)]',
+  ABSENT: 'bg-[var(--tile-absent)] dark:border dark:border-ink-3',
+};
 
 /** A Turkish keyboard types dotless "ı" / dotted "İ" on the I key; both mean "i" (as in the backend). */
 const toKey = (raw) => raw.replace(/İ/g, 'i').replace(/ı/g, 'i').toLowerCase();
@@ -222,11 +227,11 @@ export default function WordleGame() {
       <div className="mt-3 grid gap-12 sm:mt-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-16">
         {/* Board + Keyboard */}
         <section aria-label={t('wordle.boardAria')} className="-mx-2 w-auto max-w-[26rem] justify-self-stretch sm:mx-0 sm:w-full sm:justify-self-center lg:justify-self-start">
-          {/* How to read a result: colour plus shape */}
+          {/* Colour guide */}
           <ul className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-ink-2" aria-label={t('wordle.colourGuideAria')}>
             {Object.entries(STATE_KEYS).map(([state, labelKey]) => (
               <li key={state} className="flex items-center gap-1.5">
-                <span className="tile !h-5 !w-5 !animate-none !text-[0px]" data-state={state} aria-hidden="true" />
+                <span className={`inline-block h-4 w-4 rounded-[3px] ${STATE_SWATCH[state]}`} aria-hidden="true" />
                 {t(labelKey)}
               </li>
             ))}
