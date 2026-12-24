@@ -1,4 +1,4 @@
-# Production stack. Guide: deploy/README.md
+# Production stack.
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 # Only Cloudflare Tunnel is reachable from the internet; the database publishes no port.
 name: unipulse-prod

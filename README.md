@@ -114,8 +114,6 @@ UniPulse/
 │   ├── nginx.conf               # Production SPA + /api reverse proxy config
 │   ├── Dockerfile
 │   └── package.json
-├── deploy/
-│   └── README.md                # Step-by-step production deployment guide (Cloudflare Tunnel)
 └── process-docs/                # Course engineering artifacts (D1–D4)
     ├── Team3_D1_SDP.pdf         # Software Development Plan
     ├── Team3_D2_SRS.pdf         # Software Requirements Specification
@@ -269,8 +267,6 @@ docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 
 > **Security note:** Never run `seed.py` in production — seeded test credentials are public. Provision real accounts with `create_admin.py` and `create_organizer.py`.
 
-See [`deploy/README.md`](./deploy/README.md) for the complete server setup, Cloudflare DNS/Tunnel routing, backup, and maintenance guide.
-
 ---
 
 ## Documentation
@@ -282,4 +278,3 @@ See [`deploy/README.md`](./deploy/README.md) for the complete server setup, Clou
 | [`process-docs/Team3_D3_SDD.pdf`](./process-docs/Team3_D3_SDD.pdf) | Software Design Document |
 | [`process-docs/Team3_D4_TPI.pdf`](./process-docs/Team3_D4_TPI.pdf) | Test Plan & Implementation |
 | [`api-contract.json`](./api-contract.json) | REST API Contract |
-| [`deploy/README.md`](./deploy/README.md) | Production Deployment Guide |
